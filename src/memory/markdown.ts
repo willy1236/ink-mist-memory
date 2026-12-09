@@ -6,7 +6,7 @@ import { toString } from 'mdast-util-to-string';
 import { gfmTable } from 'micromark-extension-gfm-table';
 import { parse as parseYaml } from 'yaml';
 import { normalize } from './normalize.js';
-import type { Entry, TaskType } from './types.js';
+import { issue, type Entry, type Issue, type TaskType } from './types.js';
 
 const TAG = /^\[(?:stated|inferred|ref)\]/;
 const TASK_PREFIX = '任務:'; // normalize 後的「任務：」
@@ -84,7 +84,7 @@ export function extractEntries(
   file: string,
   body: string,
   resolveTask: TaskHeadingResolver,
-  notes: string[],
+  issues: Issue[],
   /** 內文在原檔中的起始行偏移（frontmatter 佔的行數），提醒的行號以原檔計。 */
   lineOffset = 0,
 ): Entry[] {
@@ -97,7 +97,7 @@ export function extractEntries(
     if (isSetextH2(body, node)) {
       const line = node.position!.start.line + lineOffset;
       const firstLine = toString(node).trim().split('\n')[0]!.slice(0, 30);
-      notes.push(`${file} 第 ${line} 行起的「${firstLine}」下一行接 ---，不當成二級標題；要當標題請改用 ##，要分隔線請在 --- 前空一行`);
+      issues.push(issue('setext-heading', 'warning', file, `${file} 第 ${line} 行起的「${firstLine}」下一行接 ---，不當成二級標題；要當標題請改用 ##，要分隔線請在 --- 前空一行`));
     } else if (depth !== undefined) {
       heading = depth === 2 ? toString(node).trim() : null;
       taskType = heading === null ? null : resolveTask(heading);
@@ -136,7 +136,7 @@ const KEYWORD_SPLIT = /、/;
 const OTHER_SEPARATOR = /[,，;；]/;
 
 /** 取第一個表頭含「任務類型」與「提示關鍵字」兩欄的表格；沒有則 null。關鍵字疑似用錯分隔符時寫提醒。 */
-export function extractTaskTypes(tree: Root, notes: string[]): TaskType[] | null {
+export function extractTaskTypes(tree: Root, issues: Issue[]): TaskType[] | null {
   for (const node of tree.children) {
     if (node.type !== 'table') continue;
     const rows = (node as Table).children;
@@ -152,7 +152,7 @@ export function extractTaskTypes(tree: Root, notes: string[]): TaskType[] | null
         .map((k) => k.trim())
         .filter((k) => k !== '');
       for (const k of keywords.filter((kw) => OTHER_SEPARATOR.test(kw))) {
-        notes.push(`任務類型「${name}」的關鍵字「${k}」含逗號或分號；關鍵字只以頓號分隔，這裡會整串當成一個關鍵字`);
+        issues.push(issue('task-keyword-separator', 'warning', 'AGENTS.md', `任務類型「${name}」的關鍵字「${k}」含逗號或分號；關鍵字只以頓號分隔，這裡會整串當成一個關鍵字`));
       }
       return [{ name, keywords }];
     });

@@ -134,7 +134,7 @@ describe('loadMemory 條目', () => {
     }));
     expect(m.files[0]!.entries.map((e) => e.taskType)).toEqual(['寫程式', '寫程式', null]);
     // 只取第一行、附檔案中的行號（frontmatter 佔 5 行）
-    expect(m.notes).toEqual([expect.stringContaining('topics/t.md 第 9 行起的「說明文字」下一行接 ---，不當成二級標題')]);
+    expect(m.issues.map((i) => i.message)).toEqual([expect.stringContaining('topics/t.md 第 9 行起的「說明文字」下一行接 ---，不當成二級標題')]);
   });
 
   it('識別由「檔案＋正規化內容」決定：行尾空白與換行格式不影響，內容或檔案不同就不同', () => {
@@ -160,7 +160,7 @@ describe('loadMemory 檔案層級', () => {
         aliases: ['甲', 'A'], repos: ['D:/github/a'], version: null, folder: null, isFolderIndex: false,
       }),
     ]);
-    expect(m.notes).toEqual([]);
+    expect(m.issues.map((i) => i.message)).toEqual([]);
   });
 
   it('frontmatter 無法解析、沒有 frontmatter 或缺 name 的檔跳過並提醒，其餘照常', () => {
@@ -171,7 +171,7 @@ describe('loadMemory 檔案層級', () => {
       'topics/ok.md': `${fm('ok')}- [stated] x\n`,
     }));
     expect(m.files.map((f) => f.path)).toEqual(['topics/ok.md']);
-    expect(m.notes).toEqual([
+    expect(m.issues.map((i) => i.message)).toEqual([
       expect.stringMatching(/^topics\/bad\.md frontmatter 無法解析/),
       'topics/noname.md frontmatter 缺 name，已跳過',
       'topics/none.md 沒有 frontmatter，已跳過',
@@ -192,7 +192,7 @@ describe('loadMemory 檔案層級', () => {
     expect(byPath['areas/shark/x.md']).toMatchObject({ aliases: [], repos: [], folder: 'shark', isFolderIndex: false });
     expect(byPath['areas/shark/x.md']!.entries).toHaveLength(1);
     expect(byPath['areas/shark/sub/y.md']).toMatchObject({ folder: 'shark', isFolderIndex: false });
-    expect(m.notes).toEqual([
+    expect(m.issues.map((i) => i.message)).toEqual([
       'areas/lonely/ 缺 _index.md',
       'areas/shark/x.md 是資料夾型 areas 的子檔，設了 aliases、repos 不參與比對，請改寫在 _index.md',
     ]);
@@ -231,7 +231,7 @@ describe('loadMemory AGENTS.md', () => {
     fs.writeFileSync(path.join(root, 'AGENTS.md'), '| 任務類型 | 提示關鍵字 |\n| --- | --- |\n| 部署 | 上線, release、ship |\n');
     const m = loadMemory(root);
     expect(m.taskTypes).toEqual([{ name: '部署', keywords: ['上線, release', 'ship'] }]);
-    expect(m.notes).toContain('任務類型「部署」的關鍵字「上線, release」含逗號或分號；關鍵字只以頓號分隔，這裡會整串當成一個關鍵字');
+    expect(m.issues.map((i) => i.message)).toContain('任務類型「部署」的關鍵字「上線, release」含逗號或分號；關鍵字只以頓號分隔，這裡會整串當成一個關鍵字');
   });
 
   it('沒有兩欄表頭的表格時回傳解析失敗與提醒；找不到讀取通則也提醒', () => {
@@ -241,7 +241,7 @@ describe('loadMemory AGENTS.md', () => {
     expect(m.taskTypes).toBeNull();
     expect(m.readingRules).toBeNull();
     expect(m.files[0]!.entries[0]!.taskType).toBeNull();
-    expect(m.notes).toEqual([
+    expect(m.issues.map((i) => i.message)).toEqual([
       'AGENTS.md 找不到「讀取通則」一節',
       expect.stringContaining('任務類型表格解析失敗'),
     ]);
@@ -250,7 +250,7 @@ describe('loadMemory AGENTS.md', () => {
   it('帶「任務：」前綴但不在表內的二級標題產生提醒', () => {
     const m = loadMemory(store({ 'topics/t.md': `${fm('t')}## 任務：煮飯\n- [stated] x\n## 任務:寫程式\n- [stated] y\n` }));
     expect(m.files[0]!.entries.map((e) => e.taskType)).toEqual([null, '寫程式']);
-    expect(m.notes).toEqual(['topics/t.md 的標題「任務：煮飯」帶「任務：」前綴，但不在任務類型表內']);
+    expect(m.issues.map((i) => i.message)).toEqual(['topics/t.md 的標題「任務：煮飯」帶「任務：」前綴，但不在任務類型表內']);
   });
 
   it('AGENTS.md 不存在時兩者皆為 null 並提醒，記憶檔照常解析', () => {
@@ -258,7 +258,7 @@ describe('loadMemory AGENTS.md', () => {
     fs.rmSync(path.join(root, 'AGENTS.md'));
     const m = loadMemory(root);
     expect([m.taskTypes, m.readingRules, m.files.length]).toEqual([null, null, 1]);
-    expect(m.notes[0]).toMatch(/^AGENTS\.md 讀不到/);
+    expect(m.issues[0]?.message).toMatch(/^AGENTS\.md 讀不到/);
   });
 });
 
@@ -282,7 +282,7 @@ const t1 = performance.now();
 const m = loadMemory(${JSON.stringify(realStore)});
 const t2 = performance.now();
 console.log(JSON.stringify({ total: Math.round(t2), importMs: Math.round(t1 - t0), parseMs: Math.round(t2 - t1),
-  files: m.files.length, entries: m.files.reduce((n, f) => n + f.entries.length, 0), notes: m.notes.length }));`;
+  files: m.files.length, entries: m.files.reduce((n, f) => n + f.entries.length, 0), notes: m.issues.length }));`;
     const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' })) as {
       total: number;
     };

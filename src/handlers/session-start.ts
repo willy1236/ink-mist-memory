@@ -36,7 +36,7 @@ export default function sessionStart(ctx: HandlerContext): HandlerResult {
   try {
     const loaded = loadReadingRules(ctx.memoryRoot);
     readingRules = loaded.readingRules;
-    notes.push(...loaded.notes);
+    notes.push(...loaded.issues.map((i) => i.message));
   } catch (err) {
     notes.push(`讀取通則讀不到：${errorText(err)}`);
   }

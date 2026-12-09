@@ -37,12 +37,25 @@ export interface TaskType {
   keywords: string[];
 }
 
+/** 記憶庫的問題：解析器與 lint 共用。`rule` 是穩定的規則代號，`file` 為相對記憶庫根目錄的路徑，與整個庫有關時為 null。 */
+export interface Issue {
+  rule: string;
+  level: 'error' | 'warning';
+  file: string | null;
+  message: string;
+}
+
+/** 建立 Issue 的簡寫。 */
+export function issue(rule: string, level: Issue['level'], file: string | null, message: string): Issue {
+  return { rule, level, file, message };
+}
+
 export interface Memory {
   files: MemoryFile[];
   /** 任務類型表格；`AGENTS.md` 讀不到或找不到表格時為 null（解析失敗）。 */
   taskTypes: TaskType[] | null;
   /** `AGENTS.md`「讀取通則」一節的內容；找不到時為 null。 */
   readingRules: string | null;
-  /** 局部錯誤的提醒，供寫入注入紀錄。 */
-  notes: string[];
+  /** 解析時發現的問題；注入時以 message 寫進注入紀錄，lint 直接回報。 */
+  issues: Issue[];
 }

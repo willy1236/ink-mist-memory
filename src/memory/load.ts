@@ -10,7 +10,7 @@ import {
   taskPrefixName,
 } from './markdown.js';
 import { normalize } from './normalize.js';
-import type { Memory, MemoryFile, TaskType } from './types.js';
+import { issue, type Issue, type Memory, type MemoryFile, type TaskType } from './types.js';
 
 /** 根目錄下不屬於記憶、不參與比對的檔案。 */
 const EXCLUDED_FILES = new Set([
@@ -73,47 +73,49 @@ interface AgentsInfo {
 
 /**
  * 只讀 `AGENTS.md` 的「讀取通則」一節，不列舉記憶檔；session 開始用。
- * 讀不到或找不到該節時為 null，原因進 `notes`。
+ * 讀不到或找不到該節時為 null，原因進 `issues`。
  */
-export function loadReadingRules(root: string): { readingRules: string | null; notes: string[] } {
-  const notes: string[] = [];
-  const { readingRules } = loadAgents(root, notes, false);
-  return { readingRules, notes };
+export function loadReadingRules(root: string): { readingRules: string | null; issues: Issue[] } {
+  const issues: Issue[] = [];
+  const { readingRules } = loadAgents(root, issues, false);
+  return { readingRules, issues };
 }
 
-function loadAgents(root: string, notes: string[], withTaskTypes = true): AgentsInfo {
+function loadAgents(root: string, issues: Issue[], withTaskTypes = true): AgentsInfo {
   let src: string;
   try {
     src = cleanSource(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'));
   } catch (err) {
-    notes.push(`AGENTS.md 讀不到：${err instanceof Error ? err.message : String(err)}`);
+    issues.push(issue('agents-unreadable', 'error', 'AGENTS.md', `AGENTS.md 讀不到：${err instanceof Error ? err.message : String(err)}`));
     return { taskTypes: null, readingRules: null };
   }
   const tree = parseMarkdown(src);
   const readingRules = extractSection(src, tree, READING_RULES_TITLE);
-  if (readingRules === null) notes.push('AGENTS.md 找不到「讀取通則」一節');
+  if (readingRules === null) issues.push(issue('reading-rules-missing', 'error', 'AGENTS.md', 'AGENTS.md 找不到「讀取通則」一節'));
   if (!withTaskTypes) return { taskTypes: null, readingRules };
-  const taskTypes = extractTaskTypes(tree, notes);
-  if (taskTypes === null) notes.push('任務類型表格解析失敗：AGENTS.md 沒有表頭含「任務類型」與「提示關鍵字」的表格');
+  const taskTypes = extractTaskTypes(tree, issues);
+  if (taskTypes === null) {
+    issues.push(issue('task-table-missing', 'error', 'AGENTS.md', '任務類型表格解析失敗：AGENTS.md 沒有表頭含「任務類型」與「提示關鍵字」的表格'));
+  }
   return { taskTypes, readingRules };
 }
 
-function loadFile(root: string, rel: string, taskTypes: TaskType[] | null, notes: string[]): MemoryFile | undefined {
+function loadFile(root: string, rel: string, taskTypes: TaskType[] | null, issues: Issue[]): MemoryFile | undefined {
   let src: string;
   try {
     src = cleanSource(fs.readFileSync(path.join(root, rel), 'utf8'));
   } catch (err) {
-    notes.push(`${rel} 讀不到，已跳過：${err instanceof Error ? err.message : String(err)}`);
+    issues.push(issue('file-unreadable', 'error', rel, `${rel} 讀不到，已跳過：${err instanceof Error ? err.message : String(err)}`));
     return undefined;
   }
   const fm = splitFrontmatter(src);
   if (!fm.ok) {
-    notes.push(`${rel} ${fm.reason}，已跳過`);
+    issues.push(issue('frontmatter-invalid', 'error', rel, `${rel} ${fm.reason}，已跳過`));
     return undefined;
   }
   const name = scalar(fm.data.name);
   if (name === null || name.trim() === '') {
-    notes.push(`${rel} frontmatter 缺 name，已跳過`);
+    issues.push(issue('name-missing', 'error', rel, `${rel} frontmatter 缺 name，已跳過`));
     return undefined;
   }
 
@@ -123,16 +125,16 @@ function loadFile(root: string, rel: string, taskTypes: TaskType[] | null, notes
   let aliases = stringList(fm.data.aliases);
   let repos = stringList(fm.data.repos);
   if (aliases === undefined) {
-    notes.push(`${rel} 的 aliases 不是字串列表，已忽略`);
+    issues.push(issue('aliases-invalid', 'error', rel, `${rel} 的 aliases 不是字串列表，已忽略`));
     aliases = [];
   }
   if (repos === undefined) {
-    notes.push(`${rel} 的 repos 不是字串列表，已忽略`);
+    issues.push(issue('repos-invalid', 'error', rel, `${rel} 的 repos 不是字串列表，已忽略`));
     repos = [];
   }
   if (isFolderChild && (aliases.length > 0 || repos.length > 0)) {
     const fields = [aliases.length > 0 && 'aliases', repos.length > 0 && 'repos'].filter(Boolean).join('、');
-    notes.push(`${rel} 是資料夾型 areas 的子檔，設了 ${fields} 不參與比對，請改寫在 _index.md`);
+    issues.push(issue('folder-child-fields', 'error', rel, `${rel} 是資料夾型 areas 的子檔，設了 ${fields} 不參與比對，請改寫在 _index.md`));
     aliases = [];
     repos = [];
   }
@@ -143,7 +145,7 @@ function loadFile(root: string, rel: string, taskTypes: TaskType[] | null, notes
     if (typeName === undefined) return null;
     if (taskTypes === null) return null; // 表格解析失敗已另有提醒
     const hit = taskTypes.find((t) => normalize(t.name) === typeName);
-    if (!hit) notes.push(`${rel} 的標題「${heading}」帶「任務：」前綴，但不在任務類型表內`);
+    if (!hit) issues.push(issue('task-heading-unknown', 'error', rel, `${rel} 的標題「${heading}」帶「任務：」前綴，但不在任務類型表內`));
     return hit?.name ?? null;
   };
 
@@ -157,23 +159,25 @@ function loadFile(root: string, rel: string, taskTypes: TaskType[] | null, notes
     version: scalar(fm.data.version),
     folder: folder ?? null,
     isFolderIndex,
-    entries: extractEntries(rel, fm.body, resolveTask, notes, frontmatterLines),
+    entries: extractEntries(rel, fm.body, resolveTask, issues, frontmatterLines),
   };
 }
 
 /**
- * 解析整個記憶庫。單一檔的錯誤只進 `notes`，不丟例外；記憶庫路徑不存在時丟例外。
+ * 解析整個記憶庫。單一檔的錯誤只進 `issues`，不丟例外；記憶庫路徑不存在時丟例外。
  */
 export function loadMemory(root: string): Memory {
   if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error(`記憶庫路徑不存在：${root}`);
   }
-  const notes: string[] = [];
-  const { taskTypes, readingRules } = loadAgents(root, notes);
+  const issues: Issue[] = [];
+  const { taskTypes, readingRules } = loadAgents(root, issues);
   const rels = listMemoryFiles(root);
   for (const folder of new Set(rels.map(areaFolder).filter((f) => f !== undefined))) {
-    if (!rels.includes(`areas/${folder}/${FOLDER_INDEX}`)) notes.push(`areas/${folder}/ 缺 ${FOLDER_INDEX}`);
+    if (!rels.includes(`areas/${folder}/${FOLDER_INDEX}`)) {
+      issues.push(issue('folder-index-missing', 'error', `areas/${folder}/`, `areas/${folder}/ 缺 ${FOLDER_INDEX}`));
+    }
   }
-  const files = rels.flatMap((rel) => loadFile(root, rel, taskTypes, notes) ?? []);
-  return { files, taskTypes, readingRules, notes };
+  const files = rels.flatMap((rel) => loadFile(root, rel, taskTypes, issues) ?? []);
+  return { files, taskTypes, readingRules, issues };
 }

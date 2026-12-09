@@ -85,7 +85,7 @@ export function buildIndex(memory: Memory): string {
  * 訊號只看 `matchText` 取出的文字；整段都是機器訊息的提示不比對、不注入。
  */
 export function runPipeline(rawCtx: HandlerContext, memory: Memory, signals: readonly Signal[]): HandlerResult {
-  const notes = [...memory.notes];
+  const notes = memory.issues.map((i) => i.message);
   const prompt = matchText(rawCtx.prompt ?? '');
   if (prompt === null) {
     return { sections: [], candidates: [], isIndex: false, notes: [...notes, '提示不含使用者輸入，略過比對'] };
