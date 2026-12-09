@@ -47,7 +47,7 @@ describe('名稱與 aliases 訊號', () => {
   it('子字串比對，不分大小寫與全半形', () => {
     expect(files(run('幫 xingyubot 加指令'))).toEqual(['areas/xingyubot.md']);
     expect(files(run('ＸＩＮＧＹＵＢＯＴ壞了'))).toEqual(['areas/xingyubot.md']);
-    expect(files(run('看一下ＳＨＡＲＫserver'))).toEqual(['areas/shark.md']);
+    expect(files(run('看一下ＳＨＡＲＫ伺服器'))).toEqual(['areas/shark.md']);
   });
 
   it('資料夾名或 _index.md 的 alias 命中整個資料夾', () => {
