@@ -1,9 +1,11 @@
 /**
  * Orca 的機器訊息標頭 `[Xxx…]`：`]` 在行尾，`[Image #1] 是這個嗎` 這種後面接著字的不算。
+ * 標頭內的 `]` 只容許出現在 JSON 結構裡（後接 `]`、`}`、`,`、`"`），否則 `[A] 文字 [B]` 整行會被當成標頭。
+ * Claude Code 的佔位符 `[Image #N]`、`[Pasted text #N]` 是使用者輸入的一部分，不算標頭。
  * 可跨行（內含 `<<<…>>>` 的說明），但不跨空行，免得一路吃到使用者文字。
  * 以通用慣例辨認，不逐一列舉 Orca 的每種訊息。
  */
-const HEADER = String.raw`\[[A-Z](?:[^\n]|\n(?!\n))*?\][ \t]*(?=\n|$)`;
+const HEADER = String.raw`\[(?!Image #|Pasted text #)[A-Z](?:[^\]\n]|\](?=[\]},"])|\n(?!\n))*?\][ \t]*(?=\n|$)`;
 /** `<<<…>>>` 包起來的資料區塊。 */
 const BLOCK = String.raw`<<<[ \t]*\n[\s\S]*?\n>>>[ \t]*(?:\n|$)`;
 
@@ -28,7 +30,7 @@ const MACHINE_BLOCK = new RegExp(
       String.raw`<(system-reminder|agent-message|task-notification)\b[^>]*>[\s\S]*?<\/\1>`,
       String.raw`─{4} From: [^\n]*\n[\s\S]*\n─{20,}[ \t]*(?:\n|$)`,
       String.raw`\[Orca: you are in your first run[^\n]*\]\s*## First run\n(?:- [^\n]*(?:\n|$))+`,
-      String.raw`${HEADER}\n(?:(?!<<<|─{4} From: |\[[A-Z])[^\n]+\n)*\s*${BLOCK}`,
+      String.raw`${HEADER}\n(?:(?:(?!<<<|─{4} From: |\[[A-Z])[^\n]+\n)*\s*${BLOCK})+`,
       String.raw`${HEADER}\n(?:${BLOCK}|(?!<<<)[^\n]*\n)*?(?=${HEADER}|─{4} From: )`,
       String.raw`${HEADER}(?:\n|$)`,
       String.raw`Look around: find what is waiting on your owner[\s\S]*`,
@@ -59,10 +61,11 @@ const DISPATCH = new RegExp(
 const URL = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
 
 /**
- * 檔案路徑：貼上的指令與路徑裡的專案名不是使用者在講那個專案。路徑可含中文，到空白或引號為止。
+ * 檔案路徑：貼上的指令與路徑裡的專案名不是使用者在講那個專案。路徑可含中文，到空白、引號或全形標點為止；
+ * 中文句子常不空格，不在全形標點停下會一路吃掉後面的使用者文字。路徑段後直接接中文時分不出界線，一併去掉。
  * 以 `/` 開頭的要至少兩段，且前面不能緊接英數字，`11/25`、`A/B` 不算。
  */
-const PATH_CHARS = String.raw`[^\s"'\`<>|]`;
+const PATH_CHARS = String.raw`[^\s"'\`<>|，。、；：！？（）「」『』【】]`;
 const PATH = new RegExp(
   [
     String.raw`(?<![A-Za-z0-9])[A-Za-z]:[\\/]${PATH_CHARS}*`,

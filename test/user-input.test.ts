@@ -320,11 +320,54 @@ describe('matchText：實際記錄到的 Orca 格式', () => {
   });
 
   it('跨行標頭不跨空行，空行後的使用者文字保留', () => {
-    expect(matchText('[Image #1]\n\n這張圖的 shark 標誌]')?.trim()).toBe('這張圖的 shark 標誌]');
+    expect(matchText('[Orca: note]\n\n這張圖的 shark 標誌]')?.trim()).toBe('這張圖的 shark 標誌]');
   });
 
   it('Orca bot 的建議產生任務：回傳 null', () => {
     const prompt = 'Look around: find what is waiting on your owner and suggest up to 5 next steps.\n\nRead shark, xingyubot.';
     expect(matchText(prompt)).toBeNull();
+  });
+});
+
+describe('matchText：審查修正', () => {
+  it('Claude Code 的圖片佔位符不是標頭：開頭與結尾都是 [Image #N] 的使用者文字保留', () => {
+    const p = '[Image #1] 析域帳號登入 點啟用BOT 閃一下後無反應 twitch登入變成[Image #2] 可以正常啟用 [Image #3]';
+    expect(matchText(p)).toBe(p);
+    const q = '[Image #1]\n幫我看 ink-mist-memory 這畫面\n[Image #2]';
+    expect(matchText(q)).toContain('ink-mist-memory');
+  });
+
+  it('標頭內的 ] 只容許在 JSON 結構中，後面接文字的 ] 不算標頭結尾之前的內容', () => {
+    expect(matchText('[Note] 這段 shark 的說明 [X]')).toContain('shark');
+    expect(matchText('[Payload: {"botItems":[{"uid":"a"}]}]\n\n收工')?.trim()).toBe('收工');
+  });
+
+  it('路徑在全形標點處停止，後面的中文保留', () => {
+    const r = matchText('檔案在 D:/Ink_Mist_OS/20_Areas/追憶幻境/煙凝.md），墜飾要是白狐；星羽也照做');
+    expect(r).toContain('墜飾要是白狐');
+    expect(r).toContain('星羽也照做');
+    expect(r).not.toContain('煙凝.md');
+    expect(matchText('看 D:/github/domalyze_frontend，請在該處理')).toContain('請在該處理');
+  });
+
+  it('路徑段後直接接中文時無法分辨，連同中文一起去掉（已知取捨）', () => {
+    expect(matchText(String.raw`在 D:\Ink_Mist_OS\30_Resources底下開一個資料夾`)?.trim()).toBe('在');
+  });
+
+  it('同一個標頭帶多個 <<< >>> 區塊時全部去掉', () => {
+    const prompt = [
+      '[Your MEMORY.md changed outside this chat since you last saw it.]',
+      'Added:',
+      '<<<',
+      '- 新增 shark 的事',
+      '>>>',
+      'Removed:',
+      '<<<',
+      '- 移除 stonefish 的事',
+      '>>>',
+      '',
+      '寄一封信',
+    ].join('\n');
+    expect(matchText(prompt)?.trim()).toBe('寄一封信');
   });
 });

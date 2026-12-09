@@ -9,13 +9,14 @@ import { matchText } from '../dist/match/user-input.js';
 import { loadMemory } from '../dist/memory/index.js';
 
 const [root, daysArg = '7'] = process.argv.slice(2);
-if (!root) {
+const days = Number(daysArg);
+if (!root || !Number.isInteger(days) || days < 1) {
   process.stderr.write('用法：node scripts/find-leaks.mjs <記憶庫路徑> [天數]\n');
   process.exit(2);
 }
 const logDir = path.join(root, '_injection-log');
 const memory = loadMemory(root);
-const files = fs.readdirSync(logDir).filter((f) => f.endsWith('.jsonl')).sort().slice(-Number(daysArg));
+const files = fs.readdirSync(logDir).filter((f) => f.endsWith('.jsonl')).sort().slice(-days);
 
 /** 開頭第一行去掉數字、id 與引號內容後取前 60 字，同一種訊息歸到同一組。 */
 function shape(text) {
@@ -30,7 +31,12 @@ const groups = new Map();
 for (const f of files) {
   for (const line of fs.readFileSync(path.join(logDir, f), 'utf8').split('\n')) {
     if (line.trim() === '') continue;
-    const rec = JSON.parse(line);
+    let rec;
+    try {
+      rec = JSON.parse(line);
+    } catch {
+      continue; // hook 正在寫的最後一行可能還不完整
+    }
     if (rec.event !== 'UserPromptSubmit' || typeof rec.prompt !== 'string') continue;
     const rest = matchText(rec.prompt);
     if (rest === null || rest.trim() === '') continue;
