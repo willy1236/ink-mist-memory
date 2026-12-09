@@ -1,6 +1,6 @@
 /**
  * Orca 的機器訊息標頭 `[Xxx…]`：`]` 在行尾，`[Image #1] 是這個嗎` 這種後面接著字的不算。
- * 標頭內的 `]` 只容許出現在 JSON 結構裡（後接 `]`、`}`、`,`、`"`），否則 `[A] 文字 [B]` 整行會被當成標頭。
+ * 標頭內的 `]` 只容許後接 `]`、`}`、`,`、`"`（JSON 結構裡的樣子），否則 `[A] 文字 [B]` 整行會被當成標頭。
  * Claude Code 的佔位符 `[Image #N]`、`[Pasted text #N]` 是使用者輸入的一部分，不算標頭。
  * 可跨行（內含 `<<<…>>>` 的說明），但不跨空行，免得一路吃到使用者文字。
  * 以通用慣例辨認，不逐一列舉 Orca 的每種訊息。
@@ -15,7 +15,7 @@ const BLOCK = String.raw`<<<[ \t]*\n[\s\S]*?\n>>>[ \t]*(?:\n|$)`;
  * - Orca 的 `──── From:` 訊息：內文可能夾帶終端畫面的橫線，所以貪婪比對到最後一條整行橫線
  * - Orca bot 首次執行的說明：`[Orca: you are in your first run…]` 加其後的 `## First run` 列表，
  *   它後面直接接使用者文字，不能套下面「內文到下一個標頭」的規則
- * - 標頭加 `<<<…>>>` 區塊，中間可夾不空行的說明（如 `Changed: …`、`Added:`）：其他 chat 清單、live work、MEMORY.md 全文等
+ * - 標頭加 `<<<…>>>` 區塊，可帶多個區塊，區塊前可夾 `Changed: …`、`Added:` 這類標籤行（只收標籤行，免得吃到緊接的使用者文字）：其他 chat 清單、live work、MEMORY.md 全文等
  * - 標頭加內文，內文之後還有另一個標頭或 `──── From:`（SOUL.md、rules update 的整段指示）。
  *   使用者文字一律在最後，所以後面沒有機器訊息的內文算使用者輸入
  * - 單獨的標頭
@@ -30,7 +30,7 @@ const MACHINE_BLOCK = new RegExp(
       String.raw`<(system-reminder|agent-message|task-notification)\b[^>]*>[\s\S]*?<\/\1>`,
       String.raw`─{4} From: [^\n]*\n[\s\S]*\n─{20,}[ \t]*(?:\n|$)`,
       String.raw`\[Orca: you are in your first run[^\n]*\]\s*## First run\n(?:- [^\n]*(?:\n|$))+`,
-      String.raw`${HEADER}\n(?:(?:(?!<<<|─{4} From: |\[[A-Z])[^\n]+\n)*\s*${BLOCK})+`,
+      String.raw`${HEADER}\n(?:(?:[A-Z][A-Za-z ]*:[^\n]*\n)*\s*${BLOCK})+`,
       String.raw`${HEADER}\n(?:${BLOCK}|(?!<<<)[^\n]*\n)*?(?=${HEADER}|─{4} From: )`,
       String.raw`${HEADER}(?:\n|$)`,
       String.raw`Look around: find what is waiting on your owner[\s\S]*`,
@@ -65,7 +65,7 @@ const URL = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
  * 中文句子常不空格，不在全形標點停下會一路吃掉後面的使用者文字。路徑段後直接接中文時分不出界線，一併去掉。
  * 以 `/` 開頭的要至少兩段，且前面不能緊接英數字，`11/25`、`A/B` 不算。
  */
-const PATH_CHARS = String.raw`[^\s"'\`<>|，。、；：！？（）「」『』【】]`;
+const PATH_CHARS = String.raw`[^\s"'\`<>|，。、；：！？（）「」『』【】《》〈〉—…～]`;
 const PATH = new RegExp(
   [
     String.raw`(?<![A-Za-z0-9])[A-Za-z]:[\\/]${PATH_CHARS}*`,

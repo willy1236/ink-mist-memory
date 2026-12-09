@@ -371,3 +371,16 @@ describe('matchText：審查修正', () => {
     expect(matchText(prompt)?.trim()).toBe('寄一封信');
   });
 });
+
+describe('matchText：第 2 輪審查修正', () => {
+  it('區塊之間只容許 Added: 這類標籤行，緊接在區塊後的使用者文字與其貼上的區塊保留', () => {
+    const prompt = '[Orca: your other chats]\n<<<\nchat:1 "x"\n>>>\n幫我比較 shark 這段\n<<<\n貼上的內容\n>>>\n';
+    expect(matchText(prompt)).toContain('幫我比較 shark 這段');
+  });
+
+  it('路徑在破折號、刪節號、全形波浪號與書名號處停止', () => {
+    for (const sep of ['——', '…', '～', '《', '〈']) {
+      expect(matchText(`看 D:/x/y.md${sep}shark 那段`)).toContain('shark 那段');
+    }
+  });
+});
