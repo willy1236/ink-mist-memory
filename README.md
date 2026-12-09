@@ -13,7 +13,10 @@ Claude Code / Codex ──hook──▶ node dist/hook.js --platform <平台> --
 
 純英數的名稱與 alias 要以單字為界才算命中（`sso` 不命中 `accessories`）。一次提示的名稱命中超過 2 個檔案或資料夾時，多半是貼上的內容或機器訊息，名稱訊號整批不注入。
 
-`node scripts/find-leaks.mjs <記憶庫> [天數]`（需先 build）用目前的規則重新比對注入紀錄，列出重複出現、仍會靠名稱命中的提示開頭，用來發現漏網的機器訊息格式。
+兩個檢查工具（需先 build）：
+
+- `node dist/lint.js --memory-root <記憶庫> [--json]`：用注入器同一套解析器檢查記憶庫，回報 frontmatter、aliases、repos、資料夾子檔清單、條目數與時間敘述等問題；有 error 時 exit 1。
+- `node dist/report.js --memory-root <記憶庫> [--days N]`：注入紀錄的健康報告，含失敗率與原因、耗時、注入量，以及用目前規則重新比對後仍會靠名稱命中的重複開頭（漏網的機器訊息格式）。「異常」一節只列超過門檻的項目。
 
 注入出錯、崩潰或超過 3 秒時，改為輸出失敗通知，請 agent 照 `AGENTS.legacy-read.md` 自己讀記憶。每次呼叫都在 `<記憶庫>/_injection-log/` 寫一筆紀錄。
 
