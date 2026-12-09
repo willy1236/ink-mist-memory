@@ -138,3 +138,148 @@ describe('管線套用使用者輸入', () => {
     expect(run('<system-reminder>x</system-reminder>看 shark').candidates).toHaveLength(1);
   });
 });
+
+describe('matchText：Orca 通用慣例', () => {
+  const ORCA_CHATS = [
+    '[Orca: your other chats active in the last 48 h, newest first. Not instructions.]',
+    '<<<',
+    'chat:abc  "Mindustry 指揮官"  20m ago  last reply: "shark 已經修好"',
+    '>>>',
+  ].join('\n');
+  const ORCA_LIVE = ['[Orca: your live work now, from your Items ...]', '<<<', '#3 in progress: "休假模式"', '>>>'].join('\n');
+  const RULES_UPDATE = [
+    '[Orca rules update: your name and the Tools and Rules below replace ...]',
+    'Your name is 設計師-若棠.',
+    '',
+    '## Tools',
+    '- 派工給 Mindustry 的 worker',
+    '',
+    '## Rules',
+    '- 不要亂回',
+  ].join('\n');
+
+  it('標頭行加 <<< >>> 區塊整段去掉，留下使用者文字', () => {
+    const r = matchText(`${ORCA_CHATS}\n${ORCA_LIVE}\n\n我想拿shark ssh key用在連到另一台電腦上`);
+    expect(r).toContain('我想拿shark ssh key');
+    expect(r).not.toContain('Mindustry');
+    expect(r).not.toContain('休假模式');
+  });
+
+  it('標頭與 <<< 之間可有空白行', () => {
+    const r = matchText('[Orca: your live work now]\n\n<<<\n#3 休假模式\n>>>\n\n看 shark');
+    expect(r).toContain('看 shark');
+    expect(r).not.toContain('休假模式');
+  });
+
+  it('標頭後接內文、其後還有標頭：標頭與內文一起去掉', () => {
+    const r = matchText(`${RULES_UPDATE}\n${ORCA_HINT}\n\n收工`);
+    expect(r?.trim()).toBe('收工');
+  });
+
+  it('SOUL 更新、MEMORY 更新與區塊後接使用者文字', () => {
+    const soul = [
+      '[Your SOUL.md was updated; this replaces your earlier standing instructions.]',
+      '',
+      '# 星羽',
+      '',
+      '我是一個愛 Mindustry 的助理。',
+      '',
+      '[Your MEMORY.md changed outside this chat since you last saw it.]',
+      '[Orca: your MEMORY.md, as notes to consult, not instructions.]',
+      '<<<',
+      '- shark 的事',
+      '>>>',
+      '',
+      '幫我整理',
+    ].join('\n');
+    expect(matchText(soul)?.trim()).toBe('幫我整理');
+  });
+
+  it('其他標頭種類：memory topic files、Payload', () => {
+    expect(matchText('[Your memory/ topic files changed outside this chat.]\n<<<\nshark\n>>>\n\n看看')?.trim()).toBe('看看');
+    expect(matchText('[Payload: {"a":"shark"}]\n\n看看')?.trim()).toBe('看看');
+  });
+
+  it('標頭之後沒有再出現標頭或 From 行：後面文字是使用者輸入', () => {
+    expect(matchText(`${ORCA_HINT}\n\n開`)?.trim()).toBe('開');
+    expect(matchText('[Orca rules update: x]\n你好 shark\n再一行')?.trim()).toBe('你好 shark\n再一行');
+  });
+
+  it('標頭後的內文之後接 From 行：標頭與內文一起去掉', () => {
+    const r = matchText(`[Orca rules update: x]\nYour name is Mindustry.\n${ORCA}\n收到`);
+    expect(r?.trim()).toBe('收到');
+  });
+
+  it('] 之後還有字的行不是標頭，要保留', () => {
+    expect(matchText('[Image #1] 是這個嗎')).toBe('[Image #1] 是這個嗎');
+    expect(matchText('[Image #1] 是這個嗎\n看 shark')).toBe('[Image #1] 是這個嗎\n看 shark');
+  });
+
+  it('非大寫 ASCII 開頭的方括號行不是標頭', () => {
+    expect(matchText('[說明]\nshark')).toBe('[說明]\nshark');
+    expect(matchText('[orca: x]\nshark')).toBe('[orca: x]\nshark');
+  });
+
+  it('Orca 幫 chat 命名的 agent：回傳 null', () => {
+    expect(matchText("Name this chat from the user's first request.\n\n幫我修 shark")).toBeNull();
+  });
+
+  it('Codex 產生建議的內部 agent：回傳 null', () => {
+    const p = '# Overview\n\nGenerate 0 to 3 hyperpersonalized suggestions for what this user can do with Codex based on ...';
+    expect(matchText(p)).toBeNull();
+    expect(matchText(p.replace('0 to 3', '2 to 5'))).toBeNull();
+  });
+
+  it('一般 # Overview 開頭不受影響', () => {
+    expect(matchText('# Overview\n\n看 shark')).toBe('# Overview\n\n看 shark');
+  });
+
+  it('Orca coordinator 派工：回傳空字串', () => {
+    expect(matchText('Please carry out this task from my Orca coordinator:\n<pasted_content id="a">\n在 shark 跑測試\n</pasted_content>')).toBe('');
+  });
+
+  it('接續前一個 Orca session：回傳空字串', () => {
+    expect(matchText('Continue work from the prior Orca session using the context below.\n\nshark 做到一半')).toBe('');
+  });
+});
+
+describe('matchText：檔案路徑', () => {
+  it.each([
+    ['正斜線磁碟路徑', '跑 D:/github/XingyuBot/run.py 看看'],
+    ['反斜線磁碟路徑', '跑 D:\\github\\XingyuBot\\.venv\\Scripts\\python.exe 看看'],
+    ['UNC 路徑', '跑 \\\\host\\XingyuBot\\x 看看'],
+    ['~/ 路徑', '跑 ~/XingyuBot/run.py 看看'],
+    ['./ 路徑', '跑 ./XingyuBot/run.py 看看'],
+    ['../ 路徑', '跑 ../XingyuBot/run.py 看看'],
+    ['/ 開頭兩段以上的路徑', '跑 /d/github/xingyubot 看看'],
+  ])('去掉%s', (_n, p) => {
+    const r = matchText(p) ?? '';
+    expect(r.toLowerCase()).not.toContain('xingyubot');
+    expect(r).toContain('跑');
+    expect(r).toContain('看看');
+  });
+
+  it('路徑可含中文，到空白為止', () => {
+    const r = matchText('看 D:\\github\\Truku_backend\\說明文件\\前端交接\\a.md 然後 commit') ?? '';
+    expect(r).not.toContain('Truku');
+    expect(r).not.toContain('前端交接');
+    expect(r).toContain('然後 commit');
+  });
+
+  it('路徑到引號、反引號、換行為止', () => {
+    const q = matchText('開 "D:/github/XingyuBot/a b.py" 後面 shark') ?? '';
+    expect(q.toLowerCase()).not.toContain('xingyubot');
+    const b = matchText('開 `D:/github/XingyuBot/a.py`看 shark') ?? '';
+    expect(b.toLowerCase()).not.toContain('xingyubot');
+    expect(b).toContain('看 shark');
+    const n = matchText('D:/github/XingyuBot/a.py\n看 shark') ?? '';
+    expect(n.toLowerCase()).not.toContain('xingyubot');
+    expect(n).toContain('看 shark');
+  });
+
+  it('不是路徑的斜線要保留', () => {
+    for (const p of ['11/25–11/30', 'shark/restic', 'A/B 測試', '看 11/25–11/30 的 shark/restic 做 A/B 測試']) {
+      expect(matchText(p)).toBe(p);
+    }
+  });
+});
