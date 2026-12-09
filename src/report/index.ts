@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import nameSignal from '../match/signals/name.js';
+import nameSignal, { NAME_NOISE_NOTE } from '../match/signals/name.js';
 import { matchText } from '../match/user-input.js';
 import { loadMemory, type Memory } from '../memory/index.js';
 import { LOG_DIR_NAME } from '../shell/log.js';
@@ -11,8 +11,6 @@ export const MAX_P95_MS = 1500;
 /** 同一開頭至少出現這麼多次才算漏網格式：使用者手打的話很少重複，機器訊息的開頭固定。 */
 const MIN_LEAK_COUNT = 2;
 const TOP_FILES = 10;
-/** 名稱訊號命中過多、整批不注入時寫在 notes 的字樣。 */
-const NAME_NOISE_NOTE = '視為雜訊不注入';
 
 interface LogRecord {
   event?: string;
@@ -58,9 +56,13 @@ const pct = (n: number, total: number) => `${total === 0 ? '0.0' : ((n / total) 
 /** 失敗原因的分類鍵：第一行在第一個「（」或冒號之前的文字（`SyntaxError: …` 這類例外訊息取錯誤名稱）。 */
 const failureKind = (failure: string) => failure.split('\n', 1)[0]!.split(/[（：:]/, 1)[0]!.trim();
 
-/** 開頭的分組鍵：第一行去掉數字與長 id，取前 60 字。 */
+/** 開頭的分組鍵：第一行的引號內容換成「…」、去掉數字與長 id，取前 60 字；檔名、標題這類每次不同的部分不影響分組。 */
 const leadKey = (text: string) =>
-  (text.trimStart().split('\n', 1)[0] ?? '').replace(/[0-9a-f]{8,}|\d+/gi, '').trim().slice(0, 60);
+  (text.trimStart().split('\n', 1)[0] ?? '')
+    .replace(/"[^"]*"/g, '"…"')
+    .replace(/[0-9a-f]{8,}|\d+/gi, '')
+    .trim()
+    .slice(0, 60);
 
 interface Leak {
   key: string;
@@ -121,6 +123,7 @@ export function buildReport(root: string, days: number): string {
   const leaks = findLeaks(root, records);
 
   const abnormal: string[] = [];
+  if (records.length === 0) abnormal.push('- 無注入紀錄：期間內沒有任何呼叫，確認 hook 是否在運作、記憶庫路徑是否正確');
   if (records.length > 0 && failed.length / records.length > MAX_FAILURE_RATE) {
     abnormal.push(`- 失敗率 ${pct(failed.length, records.length)}，超過 ${MAX_FAILURE_RATE * 100}%`);
   }

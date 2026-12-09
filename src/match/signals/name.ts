@@ -4,6 +4,8 @@ import type { Signal } from '../types.js';
 
 /** 一次提示命中超過這麼多個檔案或資料夾時，多半是貼上的內容或機器訊息，整批不注入。 */
 export const MAX_NAME_HITS = 2;
+/** 命中過多、整批不注入時 note 裡的字樣；注入報告靠它計數。 */
+export const NAME_NOISE_NOTE = '視為雜訊不注入';
 
 const ASCII_ONLY = /^[ -~]*$/;
 const ALNUM = /[a-z0-9]/;
@@ -44,7 +46,7 @@ const name: Signal = {
       const names = hits.map((f) => (f.isFolderIndex ? `areas/${f.folder}/` : f.path)).join('、');
       return {
         entries: [],
-        notes: [`命中 ${hits.length} 個檔案或資料夾，超過 ${MAX_NAME_HITS} 個，視為雜訊不注入：${names}`],
+        notes: [`命中 ${hits.length} 個檔案或資料夾，超過 ${MAX_NAME_HITS} 個，${NAME_NOISE_NOTE}：${names}`],
       };
     }
     return expandFolders(memory, hits).flatMap((f) => f.entries);
