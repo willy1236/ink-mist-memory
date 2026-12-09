@@ -4,9 +4,9 @@ import { failureNotice } from './notice.js';
 import { fitWithinLimit, SEPARATOR } from './fit.js';
 import { cleanupSessionStates, defaultSessionDir, sessionState } from './session-state.js';
 import { runInWorker } from './worker-runner.js';
+import { TIMEOUT_MS } from './budget.js';
 import type { HandlerContext, HandlerRef, HandlerResult, HookInput, InjectedEntry, ReadonlySessionState } from './types.js';
 
-export const TIMEOUT_MS = 3000;
 export const MAX_ENTRIES = 30;
 /**
  * 預留給輸出與寫紀錄的時間：worker 須在 3 秒前這麼久完成。

@@ -4,13 +4,14 @@
  * 由平台轉接層轉成核心事件後分派處理函式。記憶庫路徑也可改用環境變數 `INK_MIST_MEMORY_ROOT`，
  * 未指定平台時為 Claude Code。一律以 exit code 0 結束。
  */
+// 靜態 import 只放 watchdog 與失敗通知用得到的輕量模組；其餘在 watchdog 設好後才載入，
+// 磁碟卡住時載入慢也逃不過 3 秒時限
 import { performance } from 'node:perf_hooks';
-import { handlers } from './handlers/registry.js';
 import { DEFAULT_PLATFORM, findPlatform, PLATFORMS } from './platforms/index.js';
+import { TIMEOUT_MS } from './shell/budget.js';
 import { parseMemoryRoot, parsePlatformName } from './shell/cli.js';
 import { createFailAndExit } from './shell/fail.js';
 import { writeLog } from './shell/log.js';
-import { runHook, TIMEOUT_MS } from './shell/run-hook.js';
 
 /**
  * 外殼自身卡住時的最後防線：在 3 秒前這麼久強制輸出失敗通知。
@@ -21,6 +22,8 @@ const WATCHDOG_MARGIN_MS = 100;
 const HANDLERS_ENV = 'INK_MIST_HANDLERS';
 
 const startedAt = performance.timeOrigin;
+/** 行程啟動到外殼的靜態 import 載入完成，watchdog 觸發時一併記下，分辨是不是卡在啟動。 */
+const shellLoadedMs = Math.round(Date.now() - startedAt);
 
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
@@ -63,10 +66,14 @@ const failAndExit = createFailAndExit({
 let shellStage = '讀取 stdin';
 
 const watchdog = setTimeout(
-  () => failAndExit(`外殼逾時（超過 3 秒）：停在${shellStage}`),
+  () => failAndExit(`外殼逾時（超過 3 秒）：停在${shellStage}；行程啟動到外殼載入完成花了 ${shellLoadedMs} ms`),
   Math.max(0, startedAt + TIMEOUT_MS - WATCHDOG_MARGIN_MS - Date.now()),
 );
 watchdog.unref();
+
+// 與讀 stdin 同時載入；失敗留到 await 時再處理，避免變成未處理的 rejection
+const modules = Promise.all([import('./shell/run-hook.js'), import('./handlers/registry.js')]);
+modules.catch(() => undefined);
 
 async function main(): Promise<void> {
   try {
@@ -82,6 +89,8 @@ async function main(): Promise<void> {
     const read = platform.readInput(raw);
     if (read.nativeEvent === undefined) throw new Error('hook 輸入缺事件名稱');
     const input = { ...read, cwd: read.cwd === '' ? process.cwd() : read.cwd };
+    shellStage = '載入外殼模組';
+    const [{ runHook }, { handlers }] = await modules;
     shellStage = '外殼流程（處理函式之外：重置狀態、組字、輸出或寫紀錄）';
     const override = process.env[HANDLERS_ENV];
     const table = override ? (JSON.parse(override) as Record<string, string>) : handlers;

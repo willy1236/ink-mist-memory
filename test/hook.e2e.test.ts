@@ -65,7 +65,10 @@ describe('dist/hook.js', () => {
     const r = await runCli(undefined, ['--memory-root', root], { INK_MIST_SESSION_DIR: tempDir() });
     expect(r.code).toBe(0);
     expect(JSON.parse(r.stdout).hookSpecificOutput.additionalContext).toBe(failureNotice(root));
-    expect(readLogs(root)[0]).toMatchObject({ failure: expect.stringContaining('外殼逾時') });
+    // 一併記下啟動到外殼載入完成的耗時，才分得出是卡在讀 stdin 還是卡在行程啟動
+    expect(readLogs(root)[0]).toMatchObject({
+      failure: expect.stringMatching(/外殼逾時.*停在讀取 stdin；行程啟動到外殼載入完成花了 \d+ ms/),
+    });
     console.log(`watchdog 牆鐘耗時 ${r.ms} ms`);
     expect(r.ms).toBeLessThan(3000);
   });
