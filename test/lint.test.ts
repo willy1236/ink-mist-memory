@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { lintMemory } from '../src/lint/index.js';
 import type { Issue } from '../src/memory/types.js';
 import { memoryStore, tempDir } from './helpers.js';
@@ -172,7 +172,10 @@ describe('lint L6 alias-weak', () => {
 });
 
 describe('lint L7 repos', () => {
-  const existing = tempDir('imm-repo-').replaceAll('\\', '/');
+  let existing = '';
+  beforeEach(() => {
+    existing = tempDir('imm-repo-').replaceAll('\\', '/');
+  });
 
   it('repos-missing：路徑不存在為 error，存在的不報', () => {
     const missing = `${existing}/不存在的資料夾`;

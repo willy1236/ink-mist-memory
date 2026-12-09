@@ -205,7 +205,7 @@ describe('report R6 漏網格式', () => {
   it('已被 matchText 去掉的機器訊息不算漏網', () => {
     const recs = [
       rec({ prompt: '[Orca: status 1]\nshark 在這裡' }),
-      rec({ prompt: '[Orca: status 2]\nshark 在這裡' }),
+      rec({ prompt: '[Orca: status 2]\n看一下 shark' }),
     ];
     const report = buildReport(makeRoot({ '2026-12-01': recs }), 7);
     expect(section(report, '漏網格式')).not.toContain('Orca: status');
