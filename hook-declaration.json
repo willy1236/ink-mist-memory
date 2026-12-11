@@ -1,0 +1,35 @@
+{
+  "$schema": "./hook-declaration.schema.json",
+  "version": 1,
+  "entrypoint": "dist/hook.js",
+  "parameters": {
+    "memoryRoot": { "type": "directory", "required": true }
+  },
+  "platforms": {
+    "claude-code": {
+      "events": {
+        "SessionStart": { "matcher": "^(startup|resume|clear|compact|fork)$" },
+        "UserPromptSubmit": {}
+      },
+      "handler": {
+        "type": "command",
+        "command": "node",
+        "args": ["{{entrypoint}}", "--platform", "claude-code", "--memory-root", "{{memoryRoot}}"],
+        "timeout": 10
+      }
+    },
+    "codex": {
+      "events": {
+        "SessionStart": { "matcher": "^(startup|resume|clear|compact|fork)$" },
+        "UserPromptSubmit": {}
+      },
+      "handler": {
+        "type": "command",
+        "command": "node",
+        "args": ["{{entrypoint}}", "--platform", "codex", "--memory-root", "{{memoryRoot}}"],
+        "timeout": 10,
+        "additionalContextLimit": 30000
+      }
+    }
+  }
+}

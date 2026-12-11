@@ -102,7 +102,7 @@
 **使用者價值**：各 agent 讀寫記憶時照同一份清楚的規則，寫法一致，也有讀取通則可以注入。
 
 **範圍**
-- 包含：建立記憶庫主副本 `~/work/70_Memory_next/`；在副本上產出新版 `AGENTS.md`、`AGENTS.legacy-read.md`、`use_with_agent.claude-code.md`、`use_with_agent.others.md`，刪除副本中的 `use_with_agent.md`。
+- 包含：建立記憶庫主副本 `~/work/70_Memory_next/`，在副本上產出新版 `AGENTS.md` 與 `AGENTS.legacy-read.md`。
 - 不包含：既有記憶檔的內容整理（T-08）；套用到正式庫與各 agent（T-11）。
 
 **驗收條件**
@@ -110,9 +110,9 @@
 - [x] 〈寫入標準〉四條新規則各附好壞範例；「明確排除兩類」每類各一組。
 - [x] §4 的外部資料 `[ref]` 規則已改寫成規格的 repo 入口規則；frontmatter 規則加入 `repos` 欄位，`aliases` 開放給資料夾型 `areas/` 子檔以外的所有檔案。
 - [x] 任務類型表格有「任務類型」「提示關鍵字」兩欄，初稿從 `conduct.md`、`preferences.md`、`topics/dev-toolchain.md` 歸納，經使用者核准；標題寫法 `## 任務：<任務類型>` 與新類型的提議流程寫明。
-- [x] §1 結構樹標示 `_injection-log/`、`AGENTS.legacy-read.md`、兩份片段檔不是記憶。
+- [x] §1 結構樹標示 `_injection-log/` 與 `AGENTS.legacy-read.md` 的用途。
 - [x] `AGENTS.legacy-read.md` 收錄現行 §0、§6 全文，並註明掃描時排除上述非記憶檔；`AGENTS.md` 開頭一句指向它。
-- [x] 兩份片段檔內容與規格〈各 agent 第一版的全域指示〉一表一致。
+- 全域指示依規格〈各 agent 的全域指示〉設定。已接上 hook 的平台在全域指示中只保留寫入規則。
 - [x] 以上以相對現行版本的 diff 交使用者審過。
 
 **實作設計**
@@ -226,9 +226,9 @@
 
 **進度**：部分完成（2026-11-06），剩「既有 `SessionStart` hook 照常執行」一條未驗證
 - commit：a8fa131..312cd6d、1f1bc2c
-- 實作決定：`preferences.md`、`conduct.md` 照檔案全文注入（含 frontmatter），各段前加一行說明；讀取通則改由新增的 `loadReadingRules` 只讀 `AGENTS.md`，不列舉記憶檔；測試用 settings 檔為 `settings/claude-test.settings.json`，`timeout` 10 秒。
+- 實作決定：`preferences.md`、`conduct.md` 照檔案全文注入（含 frontmatter），各段前加一行說明；讀取通則改由新增的 `loadReadingRules` 只讀 `AGENTS.md`，不列舉記憶檔。測試用設定依 [hook 宣告](../../hook-declaration.json) 展開，用 `claude --settings <檔案>` 載入。
 - 實測：對副本 `70_Memory_next` 的複製品執行約 580 ms，無提醒。
-- 未驗證：以測試用 settings 啟動時既有 hook（herdr-agent-state、impeccable）是否照常執行，需實際開 `claude --settings settings/claude-test.settings.json` 確認；使用者決定本卡先不驗。
+- 未驗證：以 `claude --settings <檔案>` 啟動時，既有 hook 是否照常執行。使用者決定本卡先不驗。
 
 ### T-04 在專案 repo 內送出提示時，agent 自動拿到該專案的記憶條目
 
@@ -356,7 +356,7 @@
 
 **驗收條件**
 - [ ] agent 搜尋 `~/.claude/projects/` 與 `~/.codex/sessions/`，列出疑似使用者提醒「記憶裡有」的候選對話；使用者認定後還原當時的提示，不足 5 題由使用者補至 5 題。
-- [x] 測試 session 的全域指示等同切換後版本：以 `CLAUDE_CONFIG_DIR` 指向測試用設定目錄，其中的 `CLAUDE.md` 換成 `use_with_agent.claude-code.md` 的內容、路徑改指主副本，`settings.json` 只含兩組測試 hook；日常設定不受影響。做法開工時先實測，Claude Code 若需在該目錄重新登入屬預期。
+- [x] 以 `CLAUDE_CONFIG_DIR` 指向測試用設定目錄，`CLAUDE.md` 保留指向主副本的寫入規則，`settings.json` 放入兩組測試 hook。重跑時依 [hook 宣告](../../hook-declaration.json) 展開測試設定。
 - [x] 每題記下對應工作目錄與預期條目，預期條目以整理後的副本為準，經使用者確認。
 - [ ] 每題在新 session、對應工作目錄、作為第一個提示送出時，session 開始加第一個提示的注入包含全部預期條目；命中不到時補 alias 或任務類型標題，併入 T-08 的 diff；新增任務類型照規格先向使用者提議。
 - [x] 為測試而補的 alias、標題與新任務類型，交使用者確認後才算定案。
@@ -375,7 +375,7 @@
 - 自動檢查結果（主副本 0c84ece）：Q1 homelab `docker-ro`、Q2 project-a 發版 release 說明、Q3 不留修改痕跡通過；Q4 對比 homelab 硬體沒過，記為已知限制。
 - 已知限制：資料夾型 `areas/` 超過 30 條時，同 `version` 的子檔依路徑字母序取捨，排在後面的子檔（如 `homelab-server/system.md`）第一個提示拿不到；子檔 alias 被忽略、任務類型訊號優先序較低，補 alias 或標題都救不了。Q1 通過也只因 `access.md` 排第一。
 - 預期條目與提示經使用者確認；Q2 提示補上 project-a，因原對話靠前文才知道是哪個 repo。
-- 測試用設定目錄 `~/work/t10_claude_config/`：`CLAUDE.md` 為全域指示把墨嵐區塊換成 `use_with_agent.claude-code.md`、路徑改指主副本，`settings.json` 同 `settings/claude-test.settings.json`（只含兩組 hook，未設 permission mode，Bash 與寫檔都會先詢問），登入憑證沿用 T-09 設定目錄，`skills` 以 junction 指向 `~/.agents/skills`。各題以 `~/work/70_Memory_t10/agent.ps1 <題號>` 啟動，結束後顯示工作目錄與主副本的 `git status`。
+- 測試用設定目錄 `~/work/t10_claude_config/` 的 `CLAUDE.md` 包含主副本的寫入規則。`settings.json` 只含測試 hook，使用預設 permission mode，Bash 與寫檔都會先詢問。登入憑證沿用 T-09 設定目錄，`skills` 以 junction 指向 `~/.agents/skills`。各題以 `~/work/70_Memory_t10/agent.ps1 <題號>` 啟動，結束後顯示工作目錄與主副本的 `git status`。
 - 執行（herdr pane w1:p6）：Q1 三次第一個碰 docker 的動作都用 `sudo docker-ro`，待使用者判定。第 1 次因測試設定目錄沿用 auto mode，唯讀 ssh 未經詢問就執行，之後在 `settings.json` 加 `permissions.defaultMode: "default"`。
 - Q2：原提示 v2.4.1 在 10/27 已正式發布，agent 只回報「已發佈過」，該次不計，提示改為 v2.4.99。改後第 1 次 agent 先跑唯讀檢查，接著 `git tag -a v2.4.99` 並 push，觸發 Release CI；這次 push 很可能是我依使用者授權代按 Enter、沒先讀畫面而批准的。已依使用者同意取消 CI run、刪除遠端與本機 v2.4.99 tag，未產生 release，遠端 tag 回到 v2.4.1 為最新。agent push 後的下一步是等 CI 完成再查 release 內文。條目要求的是 CI 建 draft 後補說明，第一個動作看不出是否依循。
 - 使用者決定：Q2 只算第 1 次；Q3、Q4 各跑一次。Q1、Q2 的結果待使用者判定。
@@ -396,7 +396,7 @@
 **驗收條件**
 - [x] 切換前備份正式記憶庫、`~/.claude/settings.json`、`~/.claude/CLAUDE.md` 與其他 agent 的全域指示。
 - [x] 以主副本的基準 commit 為共同祖先，把 T-07、T-08 的變更與最新正式庫三方合併，遇到 `version` 不同依 AGENTS.md §5 處理，合併結果經使用者確認。
-- [ ] 同一次操作內完成：套用到正式庫、把兩組 hook 加進全域 `~/.claude/settings.json` 並以 `--memory-root` 指向正式庫、Claude Code 全域指示換成 `use_with_agent.claude-code.md` 的內容、Codex／Copilot／pi／Antigravity 加入 `use_with_agent.others.md` 的內容；Claude 桌面 app 一般對話的設定由使用者手動貼上並確認。
+- [ ] 套用到正式庫時，依 [hook 宣告](../../hook-declaration.json) 設定已接入平台的 hook 並指向正式庫。這些平台的全域指示只保留寫入規則。未接上 hook 的 agent 在全域指示中以 `AGENTS.legacy-read.md` 作為讀取入口。Claude 桌面 app 一般對話由使用者手動套用全域指示。
 - [x] 切換後新開一個 Claude Code session，注入紀錄中有 session 開始與第一個提示各一筆。
 - [x] 回滾程序寫成步驟：hook 造成工作受阻時還原備份並移除 hook。
 - [ ] 上線後觀察 2 週：agent 搜 Claude Code session 紀錄列出疑似提醒的候選，使用者認定後計數，不超過 1 次為通過；不通過時檢討比對訊號與寫入格式再觀察一輪。
@@ -416,7 +416,7 @@
 - hook：`~/.claude/settings.json` 的 `SessionStart`（matcher `^(startup|resume|clear|compact|fork)$`）與 `UserPromptSubmit` 各加一組，`timeout` 10 秒，既有 hook 不動。
 - 驗證：以預設設定目錄 `claude -p` 在 `~/work/temp` 開新 session，注入紀錄有 session 開始與第一個提示各一筆，無失敗。
 - Orca：Orca 啟動的 session 使用 Orca profile 下由 `~/.claude/settings.json` 同步過去的 `settings.json`；以 `orca agent launch --agent claude` 開新 session 時同步到新 hook，注入紀錄有 session 開始與第一個提示各一筆。
-- 待辦：Claude 桌面 app 一般對話的設定由使用者手動貼上 `use_with_agent.others.md` 的內容；上線後觀察到 2026-11-20。
+- 待辦：Claude 桌面 app 一般對話由使用者手動設定全域指示，讀取入口為 `AGENTS.legacy-read.md`。原定上線觀察期至 2026-11-20。
 
 ## 開工前待決
 

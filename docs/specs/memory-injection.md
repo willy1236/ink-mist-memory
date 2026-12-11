@@ -2,9 +2,9 @@
 
 ## 背景與動機
 
-墨嵐記憶模組是跨專案、跨 agent 共用的持久記憶庫，位於 `~/70_Memory/`。記憶以 markdown 檔儲存，依 `preferences.md`、`conduct.md`、`profile.md`、`topics/`、`areas/`、`people/`、`history/`、`reports/` 分類；每條事實標上來源標籤 `[stated]`、`[inferred]` 或 `[ref]`。讀寫規則寫在同目錄的 `AGENTS.md`，各 agent 的全域指示要求它在任務開始時讀取。
+墨嵐記憶模組是跨專案、跨 agent 共用的持久記憶庫，位於 `~/70_Memory/`。記憶以 markdown 檔儲存，依 `preferences.md`、`conduct.md`、`profile.md`、`topics/`、`areas/`、`people/`、`history/`、`reports/` 分類；每條事實標上來源標籤 `[stated]`、`[inferred]` 或 `[ref]`。已接上 hook 的 agent 由 hook 取得必載內容與相關記憶，寫入時依 `AGENTS.md` 的規則處理。
 
-現行做法下，讀什麼、何時讀全由 agent 自行判斷：先讀 `AGENTS.md`，再掃各檔的 description 挑相關的讀。實際使用中普遍出現兩種失敗：
+採用自動注入前，讀什麼、何時讀全由 agent 自行判斷。agent 先讀 `AGENTS.md`，再依各檔的 description 挑選相關檔案。實際使用中普遍出現兩種失敗：
 
 - **沒讀**：使用者只給簡短提示時，agent 不覺得需要查記憶，直接行動，方向錯誤，使用者得再提醒「記憶裡有」。
 - **讀太晚**：記憶裡有相關規範，agent 卻在做完之後才發現。
@@ -40,10 +40,10 @@
 ## 範圍
 
 1. 比對器：依當下工作目錄與提示內容，找出相關記憶條目並產出要注入的內容。
-2. Claude Code 的 hook 設定：session 開始時、送出提示時各接一次。
+2. Claude Code 與 Codex 的 hook 接入設定統一由 [`hook-declaration.json`](../../hook-declaration.json) 宣告。兩個平台在 session 開始和送出提示時觸發注入。
 3. 注入紀錄。
 4. `AGENTS.md` 改版：廢除舊讀取規則、加入讀取通則與新寫入標準、任務類型標題清單與好壞範例；舊讀取規則另存一份。
-5. 各 agent 全域指示改版：`use_with_agent.md` 拆成 `use_with_agent.claude-code.md` 與 `use_with_agent.others.md` 兩份片段後刪除原檔，並套用到各 agent 的全域指示；Claude 桌面 app 的全域指示是介面設定，由使用者手動貼上並確認。
+5. 全域指示依平台是否接上 hook 設定。已接上的平台由 hook 注入記憶，全域指示只保留寫入規則。未接上的平台依 `AGENTS.legacy-read.md` 自行讀取。
 6. 既有記憶一次整理。
 7. 驗收測試組。
 
@@ -105,7 +105,7 @@ flowchart TD
 ### 比對範圍
 
 - 參與比對與精簡索引的是 `70_Memory/` 內，除下列以外的所有 `.md` 檔：
-  - `AGENTS.md`、`use_with_agent.claude-code.md`、`use_with_agent.others.md`
+  - `AGENTS.md`
   - 舊版讀取規則檔 `AGENTS.legacy-read.md`
   - `history/`、`reports/`
   - 注入紀錄資料夾 `_injection-log/`
@@ -189,16 +189,18 @@ flowchart TD
   - 比對器失敗時：失敗通知指向它。
   - 沒有接上 hook 的 agent：其全域指示指向它。
   - 使用者指名要用時。
-- `AGENTS.md` §1 的結構樹與分類表更新：標示 `_injection-log/`、`AGENTS.legacy-read.md` 與兩份片段檔不是記憶。舊版讀取規則檔也註明掃描時排除它們。
+- `AGENTS.md` §1 的結構樹與分類表列出 `_injection-log/` 和 `AGENTS.legacy-read.md` 的用途，舊版讀取規則在掃描時排除兩者。
 
-### 各 agent 第一版的全域指示
+### 各 agent 的全域指示
 
-Claude 桌面 app 內的 Claude Code session（Code 分頁）歸 Claude Code 那一列。
+Claude 桌面 app 的 Code 分頁使用 Claude Code 的接入方式。
 
 | agent／介面 | 全域指示 |
 |---|---|
-| Claude Code | 刪除「任務開始時必載並找相關記憶」；保留現行片段列的寫入時機（陳述持久事實、做出決策或偏好回饋、讀寫自帶記憶時），寫入前讀 `AGENTS.md`；讀取交給 hook |
-| Claude 桌面 app 一般對話、Codex、Copilot、pi、Antigravity | 讀取改指向 `AGENTS.legacy-read.md`；寫入時機與寫入前讀 `AGENTS.md` 同 Claude Code |
+| 已接上 hook 的 Claude Code 與 Codex | hook 負責讀取與注入。全域指示只描述寫入時機與寫入前讀 `AGENTS.md` 的要求，接入設定放在 hook 設定檔 |
+| 未接上 hook 的 agent 與介面 | 全域指示另指向 `AGENTS.legacy-read.md`，在任務開始時讀取記憶 |
+
+寫入時機包括使用者陳述持久事實、做出決策或給出偏好回饋，以及 agent 讀寫自帶記憶時。
 
 ### 既有記憶整理
 
@@ -225,7 +227,7 @@ Claude 桌面 app 內的 Claude Code session（Code 分頁）歸 Claude Code 那
   - 同類規範歸到任務類型標題下（不適用於必載檔）
 - 新版 `AGENTS.md` 含讀取通則、任務類型標題清單，以及〈寫入標準〉四條新規則各自的好壞範例；舊版讀取規則檔存在且被 `AGENTS.md` 指向。
 - 寫法一致：在兩份 `70_Memory/` 副本上，讓 Claude Code 與 Codex 依新版 `AGENTS.md` 各自寫入同一批事實，不碰正式記憶庫。事實清單由使用者提供約 10 條；寫入位置（檔案加所在二級標題）與來源標籤要全部一致，寫法由使用者判定。
-- `use_with_agent.claude-code.md`、`use_with_agent.others.md` 存在，各 agent 實際的全域指示與〈各 agent 第一版的全域指示〉一表一致。
+- 各 agent 實際的全域指示符合〈各 agent 的全域指示〉。Claude Code 與 Codex 的 hook 設定依 [hook 宣告](../../hook-declaration.json) 展開。
 - 以上都經使用者確認才算通過。
 
 **上線前：固定測試組**
@@ -309,10 +311,10 @@ Claude 桌面 app 內的 Claude Code session（Code 分頁）歸 Claude Code 那
 ## 參考資料
 
 - `~/70_Memory/AGENTS.md`：現行記憶系統規格。
-- `~/70_Memory/use_with_agent.md`：貼進各 agent 全域指示的啟用片段。
+- [`hook-declaration.json`](../../hook-declaration.json) 定義 Claude Code 與 Codex 的 hook 接入設定。
 - 各 agent 的提示送出事件：
   - Claude Code：`UserPromptSubmit`、`SessionStart`；hook 注入內容上限 10,000 字元。參見 [Claude Code hooks reference](https://code.claude.com/docs/en/hooks)。
-  - Codex：`UserPromptSubmit`，experimental，需在 `config.toml` 開 `codex_hooks`。參見 [Codex CLI Hooks Deep Dive](https://codex.danielvaughan.com/2026/03/26/codex-cli-hooks-deep-dive)。
+  - Codex：`UserPromptSubmit`、`SessionStart`，預設啟用 hooks，首次載入時須信任 hook。參見 [Codex hooks 官方文件](https://learn.chatgpt.com/docs/hooks)。
   - Copilot：`UserPromptSubmit`，與 VS Code 格式相容。參見 [GitHub Copilot CLI hooks reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-hooks-reference)。
   - pi：extension 的 `before_agent_start`。參見 [pi Extension API](https://cdn.jsdelivr.net/npm/@josephakern/pi-memory@0.3.0/docs/research/02-pi-extension-api.md)。
   - Antigravity：`BeforeAgent`，第三方文件。參見 [A developer's guide to agent hooks in Antigravity CLI](https://medium.com/google-cloud/a-developers-guide-to-agent-hooks-in-antigravity-cli-4c1440febd11)。

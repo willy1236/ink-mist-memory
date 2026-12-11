@@ -84,7 +84,13 @@ pnpm install
 pnpm build
 ```
 
-產出的 `dist/hook.js` 由 hook 以 `node` 直接執行，不經 pnpm，以壓低啟動時間。
+`pnpm build` 編譯 `dist/hook.js`，並從 [hook 宣告](hook-declaration.json) 產生 Claude Code 插件的 `hooks/hooks.json`。hook 啟動時直接執行 `node`，以壓低啟動時間。
+
+## Hook 宣告
+
+[`hook-declaration.json`](hook-declaration.json) 的 `version` 是格式版本，結構見 [JSON Schema](hook-declaration.schema.json)。`entrypoint` 是相對於宣告檔所在目錄的建置產物路徑，`parameters.memoryRoot` 是必填的記憶庫目錄。每個 `platforms` 項目以原生事件名稱為 `events` 的鍵，值是 matcher group 的設定。`handler` 定義這些事件共用的 `type`、`command`、`args`、`timeout`，以及 Codex 的 `additionalContextLimit`。
+
+手動展開時，從 `platforms` 取出目標平台，將 `handler.args` 中的 `{{entrypoint}}` 換成建置產物的絕對路徑，將 `{{memoryRoot}}` 換成記憶庫的絕對路徑。每個展開的元素仍是一個參數。對 `events` 中的每個事件，在目標設定的 `hooks` 下以事件名稱為鍵加入一個 group。保留 group 的 `matcher` 欄位，若原本沒有便省略，並在 group 的 `hooks` 陣列放入展開後的 `handler`。依目標平台套用下方的指令格式，已有的 hook group 可保留。
 
 ## 接上 Claude Code
 
@@ -97,25 +103,11 @@ repo 根目錄本身就是插件，也是只含這個插件的 marketplace（`.c
 /plugin install ink-mist-memory@ink-mist
 ```
 
-安裝時會要求填記憶庫路徑（`memory_root`），hook 由插件的 `hooks/hooks.json` 帶上。從本機路徑加入的 marketplace 原地載入，`pnpm build` 後下個 session 即生效，不需重裝；`dist/` 不進版控，所以不支援從 GitHub 直接安裝。
+安裝時會要求填記憶庫路徑 `memory_root`。建置時，`{{entrypoint}}` 會換成以 `${CLAUDE_PLUGIN_ROOT}` 為根的路徑，`{{memoryRoot}}` 會換成 `${user_config.memory_root}`，由 Claude Code 在執行時代入。從本機路徑加入的 marketplace 原地載入，`pnpm build` 後下個 session 即生效；請先在本機建置再安裝。
 
 ### 手動接 hook
 
-不用插件時，在 `~/.claude/settings.json` 的 `hooks` 加兩組，與既有 hook 並存；兩種方式擇一，同時使用會重複注入：
-
-```json
-"SessionStart": [
-  {
-    "matcher": "^(startup|resume|clear|compact|fork)$",
-    "hooks": [{ "type": "command", "command": "node <repo 路徑>/dist/hook.js --memory-root <記憶庫路徑>", "timeout": 10 }]
-  }
-],
-"UserPromptSubmit": [
-  {
-    "hooks": [{ "type": "command", "command": "node <repo 路徑>/dist/hook.js --memory-root <記憶庫路徑>", "timeout": 10 }]
-  }
-]
-```
+在 [hook 宣告](hook-declaration.json) 選 `platforms.claude-code`，依〈Hook 宣告〉展開後加入 `~/.claude/settings.json`。Claude Code 支援 exec 格式，直接使用 `command` 與 `args` 欄位。手動設定與插件安裝擇一即可。 [Claude Code hooks 官方文件](https://code.claude.com/docs/en/hooks)
 
 - `--memory-root`：記憶庫路徑。無法在 hook 指令帶參數時改設環境變數 `INK_MIST_MEMORY_ROOT`；兩者都有時以參數為準，都沒有時注入「記憶庫路徑未設定」的失敗通知。
 - `--platform` 用來選擇 hook 平台，支援 `claude-code` 和 `codex`，預設為 `claude-code`。
@@ -123,51 +115,21 @@ repo 根目錄本身就是插件，也是只含這個插件的 marketplace（`.c
 - session 去重狀態放在 `%LOCALAPPDATA%/ink-mist-memory/sessions/`，可用環境變數 `INK_MIST_SESSION_DIR` 改位置。
 - 記憶庫的解析結果快取在 `%LOCALAPPDATA%/ink-mist-memory/cache/`，記憶檔、`AGENTS.md` 或程式本身變動時自動重新解析；可用環境變數 `INK_MIST_CACHE_DIR` 改位置。
 
-只想在單一 session 試用時，把上面兩組放進另一個檔案，以 `claude --settings <檔案>` 啟動，範例見 `settings/claude-test.settings.json`，路徑需換成自己的。
+只想在單一 session 試用時，把展開的設定放進另一個 JSON 檔案，再以 `claude --settings <檔案>` 啟動。
 
 讀取交給 hook 之後，全域指示 `~/.claude/CLAUDE.md` 只需要告訴 agent 何時寫入記憶、寫入前先讀 `AGENTS.md`。
 
 ## 接上 Codex
 
-執行 `pnpm build`，再把下列兩組加到 `~/.codex/hooks.json` 的 `hooks`。若有設定 `CODEX_HOME`，使用該資料夾下的 `hooks.json`。把佔位符換成絕對路徑，Windows 路徑可使用 `/`。
+執行 `pnpm build`，在 [hook 宣告](hook-declaration.json) 選 `platforms.codex`，依〈Hook 宣告〉展開後加入 `~/.codex/hooks.json`。若有設定 `CODEX_HOME`，使用該資料夾下的 `hooks.json`。
 
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "^(startup|resume|clear|compact|fork)$",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"<repo 路徑>/dist/hook.js\" --platform codex --memory-root \"<記憶庫路徑>\"",
-            "timeout": 10,
-            "additionalContextLimit": 30000
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"<repo 路徑>/dist/hook.js\" --platform codex --memory-root \"<記憶庫路徑>\"",
-            "timeout": 10,
-            "additionalContextLimit": 30000
-          }
-        ]
-      }
-    ]
-  }
-}
-```
+Codex 的 `command` 接受 shell 指令字串。依執行 hook 的 shell 逐一引用或跳脫執行檔和展開後的各個參數，再以空格串接成 `command`，省略 `args` 欄位。路徑含空格或 shell 特殊字元時，仍須讓每個路徑以單一原樣參數傳入 Node。保留 `timeout` 與 `additionalContextLimit`。
 
 Codex 預設啟用 hooks。啟動 Codex CLI 後，開啟 `/hooks`，確認兩個 hook 的指令並標為信任，再開新 session 驗證 `SessionStart`。修改 hook 定義後需重新信任。[Codex hooks 官方文件](https://learn.chatgpt.com/docs/hooks)
 
 開啟 Codex 內建記憶功能（`[features] memories = true`）時，Codex 會在記憶資料夾（`$CODEX_HOME/memories` 或 `memories_v2`）派出整理 agent；工作目錄在這兩個資料夾內的 session 不注入，紀錄的 `notes` 會標明略過原因。
 
-Codex 預設在約 2,500 tokens 後改送預覽。範例提高每個 handler 的 `additionalContextLimit`，替最多 10,000 字元的提示注入保留中文所需的 token 空間。`SessionStart` 會送出必載內容全文，若超過設定門檻，Codex 仍會改送預覽。
+宣告的 `additionalContextLimit` 替提示注入及 session 開始時的必載內容保留 token 空間。若超過該上限，Codex 會改送預覽。
 
 還沒安裝 hook 的 agent 可在全域指示裡要求開工時照 `AGENTS.legacy-read.md` 自行讀記憶。
 

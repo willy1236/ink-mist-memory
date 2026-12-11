@@ -28,10 +28,15 @@ describe('scripts/prune-dist.mjs', () => {
     }
   });
 
-  it('build 設定：編譯有錯時不輸出、也不跑 prune 與打包', () => {
+  it('build 設定：編譯成功後才清理、打包與產生插件 hook', () => {
     const tsconfig = JSON.parse(fs.readFileSync('tsconfig.build.json', 'utf8')) as { compilerOptions: Record<string, unknown> };
     expect(tsconfig.compilerOptions.noEmitOnError).toBe(true);
     const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
-    expect(pkg.scripts.build).toMatch(/^tsc -p tsconfig\.build\.json && node scripts\/prune-dist\.mjs && node scripts\/bundle-handlers\.mjs$/);
+    expect(pkg.scripts.build.split(' && ')).toEqual([
+      'tsc -p tsconfig.build.json',
+      'node scripts/prune-dist.mjs',
+      'node scripts/bundle-handlers.mjs',
+      'node scripts/build-plugin-hooks.mjs',
+    ]);
   });
 });

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ink-mist-memory hook declaration",
+  "type": "object",
+  "required": ["version", "entrypoint", "parameters", "platforms"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "entrypoint": {
+      "description": "Built entry point relative to the directory containing this declaration, with slash separators.",
+      "type": "string",
+      "pattern": "^[^:/\\\\]+(?:/[^:/\\\\]+)*$"
+    },
+    "parameters": {
+      "type": "object",
+      "required": ["memoryRoot"],
+      "additionalProperties": false,
+      "properties": {
+        "memoryRoot": {
+          "description": "Absolute path to the user's memory directory.",
+          "type": "object",
+          "required": ["type", "required"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "directory" },
+            "required": { "const": true }
+          }
+        }
+      }
+    },
+    "platforms": {
+      "type": "object",
+      "required": ["claude-code", "codex"],
+      "additionalProperties": false,
+      "properties": {
+        "claude-code": { "$ref": "#/$defs/platform" },
+        "codex": {
+          "$ref": "#/$defs/platform",
+          "properties": { "handler": { "required": ["additionalContextLimit"] } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "platform": {
+      "type": "object",
+      "required": ["events", "handler"],
+      "additionalProperties": false,
+      "properties": {
+        "events": {
+          "description": "Native event names mapped to matcher group settings. An empty group runs unconditionally.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": { "matcher": { "type": "string" } }
+          }
+        },
+        "handler": {
+          "type": "object",
+          "required": ["type", "command", "args", "timeout"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "command" },
+            "command": { "type": "string", "minLength": 1 },
+            "args": {
+              "description": "Argument vector. Replace {{entrypoint}} and {{memoryRoot}} with absolute paths; each result stays one argument.",
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "timeout": { "type": "integer", "exclusiveMinimum": 3, "description": "Seconds." },
+            "additionalContextLimit": { "type": "integer", "minimum": 1, "description": "Codex context limit in tokens." }
+          }
+        }
+      }
+    }
+  }
+}

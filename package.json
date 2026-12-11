@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node scripts/prune-dist.mjs && node scripts/bundle-handlers.mjs",
+    "build": "tsc -p tsconfig.build.json && node scripts/prune-dist.mjs && node scripts/bundle-handlers.mjs && node scripts/build-plugin-hooks.mjs",
     "test": "vitest run",
     "lint": "eslint ."
   },
