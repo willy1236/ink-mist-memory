@@ -112,7 +112,7 @@ export function extractEntries(
         const content = text.replace(LIST_MARKER, '');
         if (WHY_TAG.test(content)) {
           const line = item.position!.start.line + lineOffset;
-          issues.push(issue('why-top-level', 'error', file, `${file} 第 ${line} 行的 [why] 是頂層項目，不會被注入；請縮排到它說明的條目底下`));
+          issues.push(issue('why-top-level', 'error', file, `${file} 第 ${line} 行的 [why] 是頂層項目，不是條目；請縮排到它說明的條目底下`));
         }
         if (!TAG.test(content)) continue;
         entries.push({ id: entryId(file, text), file, heading, taskType, text });

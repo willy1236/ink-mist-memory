@@ -192,7 +192,7 @@ flowchart TD
 - 新寫入的防禦性規則必附 `[why]` 子項。
 - 既有規則在使用者於互動中說出或確認原因時才補上，agent 不主動替舊規則推測原因。
 - `[why]` 只寫使用者說過或確認過的原因。agent 推測的原因先向使用者確認，確認前只寫規則本身。
-- `[why]` 只能是子項。頂層的 `[why]` 不是條目、不會被注入，解析器與 lint 以 `why-top-level` 回報 error。
+- `[why]` 只能是子項。頂層的 `[why]` 不是條目，lint 以 `why-top-level` 回報 error；整份注入的 `preferences.md`、`conduct.md` 也在檢查範圍。其他記憶檔的頂層 `[why]` 不會被注入，注入紀錄中有提醒。
 - 缺 `[why]` 不做自動檢查：是否為防禦性規則要靠語意判斷。
 
 ### `AGENTS.md` 條文
@@ -324,7 +324,8 @@ Claude 桌面 app 的 Code 分頁使用 Claude Code 的接入方式。
 | 兩個 session 並行，A 已注入某條，B 新開 | B 照常注入該條；B 的開始不重置 A 的去重狀態 |
 | 某記憶檔 frontmatter 無法解析或缺 `name` | 跳過該檔，注入紀錄中有提醒，其餘照常 |
 | 條目底下有 `[why]` 子項 | 隨父條目一起注入 |
-| 記憶檔有頂層 `[why]` | 不注入；注入紀錄與 lint 回報 `why-top-level` |
+| 比對範圍內的記憶檔有頂層 `[why]` | 不注入；注入紀錄與 lint 回報 `why-top-level` |
+| 必載檔有頂層 `[why]` | 隨全文注入；lint 回報 `why-top-level` |
 | 某記憶檔缺 `version` | 照常參與，取捨時排最後 |
 | 任務類型表格缺表頭 | 停用任務類型訊號，注入紀錄中有提醒，其餘訊號照常 |
 | session 開始崩潰後，同一 session 送出提示 | 去重狀態已被補做重置 |

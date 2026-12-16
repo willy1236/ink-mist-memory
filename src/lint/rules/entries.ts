@@ -10,6 +10,9 @@ import type { LintRule } from '../types.js';
  */
 const TIME_NARRATION = [/曾經/, /自(?![己動])[^，。；、！？\n]{0,12}起/, /原本[^\n]*?(?:現在|現已|現改|後來|改為|改成|改用)/];
 
+/** [why] 行描述的是模型傾向，不是記憶的現況。 */
+const WHY_LINE = /^\s*(?:[-*+]|\d+[.)])\s+\[why\].*$/gm;
+
 /** 份量（一次注入不完的檔或資料夾）與現況檔裡的時間敘述。 */
 const entries: LintRule = ({ memory }) => {
   const out: Issue[] = [];
@@ -23,7 +26,7 @@ const entries: LintRule = ({ memory }) => {
       );
     }
     for (const e of f.entries) {
-      if (!TIME_NARRATION.some((re) => re.test(e.text))) continue;
+      if (!TIME_NARRATION.some((re) => re.test(e.text.replace(WHY_LINE, '')))) continue;
       const first = e.text.split('\n', 1)[0]!.slice(0, 60);
       out.push(issue('time-narration', 'warning', f.path, `${f.path} 的條目像在寫時間經過，現況檔只記現況：${first}`));
     }
