@@ -24,7 +24,7 @@ describe('[why] 審查發現', () => {
   it('[why] 的原因文字不觸發 time-narration', () => {
     const root = memoryStore({
       'AGENTS.md': AGENTS,
-      'areas/demo.md': `${fm}- [stated] r\n  - [why] 防模型曾經出現的乾等傾向\n`,
+      'areas/demo.md': `${fm}- [stated] r\n  - [why] 防模型乾等；\n    模型曾經這樣\n  - [why] 曾經\n`,
     });
     expect(lintMemory(root).filter((i) => i.rule === 'time-narration')).toEqual([]);
   });

@@ -3,7 +3,7 @@ import type { Issue, Memory } from '../memory/index.js';
 export interface LintContext {
   /** 記憶庫根目錄。 */
   root: string;
-  /** 注入器同一套解析器的結果；規則只看它與磁碟，不自己解析 Markdown。 */
+  /** 注入器同一套解析器的結果；規則只看它與磁碟；需要解析 Markdown 時用解析器的函式。 */
   memory: Memory;
 }
 
