@@ -15,7 +15,7 @@ Claude Code / Codex ──hook──▶ node dist/hook.js --platform <平台> --
 
 兩個檢查工具（需先 build）：
 
-- `node dist/lint.js --memory-root <記憶庫> [--json]`：用注入器同一套解析器檢查記憶庫，回報 frontmatter、aliases、repos、資料夾子檔清單、條目數與時間敘述等問題；有 error 時 exit 1。
+- `node dist/lint.js --memory-root <記憶庫> [--json]`：用注入器同一套解析器檢查記憶庫，回報 frontmatter、aliases、repos、資料夾子檔清單、頂層 `[why]`、條目數與時間敘述等問題；有 error 時 exit 1。
 - `node dist/report.js --memory-root <記憶庫> [--days N]`：注入紀錄的健康報告，含失敗率與原因、耗時、注入量，以及用目前規則重新比對後仍會靠名稱命中的重複開頭（漏網的機器訊息格式）。「異常」一節只列超過門檻的項目。
 
 注入出錯、崩潰或超過 3 秒時，改為輸出失敗通知，請 agent 照 `AGENTS.legacy-read.md` 自己讀記憶。每次呼叫都在 `<記憶庫>/_injection-log/` 寫一筆紀錄。
@@ -61,6 +61,8 @@ version: 2026-11-20T12:00:00Z
 
 - [stated] 資料庫遷移一律用 migration 檔，不手動改 schema
   - 子項目跟著父項一起注入
+- [stated] 說完成時附上測試輸出
+  - [why] 防模型沒跑驗證就宣稱完成；模型回報完成時固定附證據後可拿掉
 
 ## 任務：部署
 
@@ -69,6 +71,7 @@ version: 2026-11-20T12:00:00Z
 
 - `name` 必填，缺少或 frontmatter 無法解析的檔會跳過；`description` 用於沒命中時的精簡索引；`aliases`、`repos` 供名稱與工作目錄比對；`version` 用於超過上限時的取捨，新的優先。
 - 條目是以 `[stated]`、`[inferred]` 或 `[ref]` 開頭的頂層列表項目，連同其下子項；段落、表格與沒有標籤的列表不會被注入。
+- `[why]` 子項寫規則的原因，供判斷邊界情況與這條規則是否還需要；只能當子項，頂層的 `[why]` 不會被注入，lint 回報 error。
 - `## 任務：<類型>` 標題下的條目在提示含該類型關鍵字時注入，類型須在任務類型表內。
 - 資料夾型 `areas/<name>/` 以資料夾名與 `_index.md` 的 `aliases`、`repos` 參與比對，命中時注入整個資料夾；子檔的 `aliases`、`repos` 不生效。
 
