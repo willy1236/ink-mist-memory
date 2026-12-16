@@ -9,6 +9,8 @@ import { normalize } from './normalize.js';
 import { issue, type Entry, type Issue, type TaskType } from './types.js';
 
 const TAG = /^\[(?:stated|inferred|ref)\]/;
+/** 原因子項：只隨父條目注入，不是來源標籤。 */
+const WHY_TAG = /^\[why\]/;
 const TASK_PREFIX = '任務:'; // normalize 後的「任務：」
 const LIST_MARKER = /^(?:[-*+]|\d{1,9}[.)])\s+/;
 
@@ -107,7 +109,12 @@ export function extractEntries(
         if (item.children[0]?.type === 'code') continue;
         const text = slice(body, item as unknown as RootContent).trimEnd();
         // 以原始碼判斷標籤：`- [ref]: url` 會被 mdast 解析成 definition 而非 paragraph
-        if (!TAG.test(text.replace(LIST_MARKER, ''))) continue;
+        const content = text.replace(LIST_MARKER, '');
+        if (WHY_TAG.test(content)) {
+          const line = item.position!.start.line + lineOffset;
+          issues.push(issue('why-top-level', 'error', file, `${file} 第 ${line} 行的 [why] 是頂層項目，不會被注入；請縮排到它說明的條目底下`));
+        }
+        if (!TAG.test(content)) continue;
         entries.push({ id: entryId(file, text), file, heading, taskType, text });
       }
     }
