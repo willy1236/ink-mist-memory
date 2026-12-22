@@ -27,6 +27,13 @@ test('build generates Claude Code plugin hooks from the declaration', () => {
   }
 });
 
+test('antigravity declares its native events', () => {
+  const { events, handler } = JSON.parse(fs.readFileSync('hook-declaration.json', 'utf8')).platforms.antigravity;
+  expect(events).toEqual({ SessionStart: {}, PreInvocation: {} });
+  expect(handler.args).toEqual(['{{entrypoint}}', '--platform', 'antigravity', '--memory-root', '{{memoryRoot}}']);
+  expect(handler.timeout).toBeGreaterThan(3);
+});
+
 test.each(['claude-code', 'codex'])('%s declares both injection events and a runnable entry point', (platform) => {
   const declaration = JSON.parse(fs.readFileSync('hook-declaration.json', 'utf8'));
   const { events, handler } = declaration.platforms[platform];

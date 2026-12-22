@@ -101,6 +101,7 @@ export async function runHook(
       notes: [input.skip],
       duration_ms: Date.now() - startedAt,
     };
+    if (platform.emptyOutput !== undefined) await write(platform.emptyOutput).catch(() => undefined);
     writeLog(memoryRoot, record);
     return { record };
   }
@@ -201,6 +202,8 @@ export async function runHook(
     } catch (err) {
       failures.push(`輸出失敗：${errorText(err)}`);
     }
+  } else if (platform.emptyOutput !== undefined) {
+    await write(platform.emptyOutput).catch(() => undefined);
   }
 
   // 去重：只有確認輸出完成且未逾時才記

@@ -9,6 +9,8 @@ export interface Platform {
   name: string;
   /** 該平台單次 hook 注入的字元上限。 */
   maxChars: number;
+  /** 沒有內容要注入時的 stdout；平台要求一定要有輸出時才設，預設不輸出。 */
+  emptyOutput?: string;
   /**
    * 讀取 hook 輸入（已 JSON.parse 的物件）。寬鬆處理：欄位缺漏時給預設值、不丟例外，
    * 外殼層級失敗時也用它取欄位寫紀錄。缺事件名稱時 `nativeEvent` 為 undefined；

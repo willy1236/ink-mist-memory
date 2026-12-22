@@ -40,7 +40,7 @@
 ## 範圍
 
 1. 比對器：依當下工作目錄與提示內容，找出相關記憶條目並產出要注入的內容。
-2. Claude Code 與 Codex 的 hook 接入設定統一由 [`hook-declaration.json`](../../hook-declaration.json) 宣告。兩個平台在 session 開始和送出提示時觸發注入。
+2. Claude Code 與 Codex 的 hook 接入設定統一由 [`hook-declaration.json`](../../hook-declaration.json) 宣告。兩個平台在 session 開始和送出提示時觸發注入。Antigravity CLI 的設定也在同一份宣告，以 `PreInvocation` 代替送出提示事件；opencode 由 [`src/opencode/server.ts`](../../src/opencode/server.ts) 插件接入。
 3. 注入紀錄。
 4. `AGENTS.md` 改版：廢除舊讀取規則、加入讀取通則與新寫入標準、任務類型標題清單與好壞範例；舊讀取規則另存一份。
 5. 全域指示依平台是否接上 hook 設定。已接上的平台由 hook 注入記憶，全域指示只保留寫入規則。未接上的平台依 `AGENTS.legacy-read.md` 自行讀取。

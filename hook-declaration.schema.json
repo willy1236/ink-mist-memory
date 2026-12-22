@@ -35,6 +35,7 @@
       "additionalProperties": false,
       "properties": {
         "claude-code": { "$ref": "#/$defs/platform" },
+        "antigravity": { "$ref": "#/$defs/platform" },
         "codex": {
           "$ref": "#/$defs/platform",
           "properties": { "handler": { "required": ["additionalContextLimit"] } }

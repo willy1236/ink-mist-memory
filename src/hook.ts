@@ -88,6 +88,10 @@ async function main(): Promise<void> {
     }
     const read = platform.readInput(raw);
     if (read.nativeEvent === undefined) throw new Error('hook 輸入缺事件名稱');
+    if (read.ignore) {
+      await write(platform.emptyOutput ?? '');
+      process.exit(0);
+    }
     const input = { ...read, cwd: read.cwd === '' ? process.cwd() : read.cwd };
     shellStage = '載入外殼模組';
     const [{ runHook }, { handlers }] = await modules;

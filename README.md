@@ -1,9 +1,9 @@
 # ink-mist-memory
 
-墨嵐記憶庫的自動注入器：記憶庫是一個 markdown 資料夾，格式見〈記憶庫格式〉。Claude Code 或 Codex 開 session 或送出提示時，由 hook 把相關記憶直接放進 context，agent 不必自己去讀記憶庫。
+墨嵐記憶庫的自動注入器：記憶庫是一個 markdown 資料夾，格式見〈記憶庫格式〉。Claude Code、Codex、Antigravity CLI（agy）或 opencode 開 session 或送出提示時，由 hook 把相關記憶直接放進 context，agent 不必自己去讀記憶庫。
 
 ```
-Claude Code / Codex ──hook──▶ node dist/hook.js --platform <平台> --memory-root <記憶庫路徑>
+agent ──hook──▶ node dist/hook.js --platform <平台> --memory-root <記憶庫路徑>
                         ├─ SessionStart：preferences.md、conduct.md 全文＋讀取通則，resume 以外重置該 session 的去重
                         └─ UserPromptSubmit：依工作目錄、名稱與 alias、任務類型關鍵字挑出記憶條目
                            同一 session 去重；每次至多 30 條、10,000 字元；完全沒命中時注入一次精簡索引
@@ -113,7 +113,7 @@ repo 根目錄本身就是插件，也是只含這個插件的 marketplace（`.c
 在 [hook 宣告](hook-declaration.json) 選 `platforms.claude-code`，依〈Hook 宣告〉展開後加入 `~/.claude/settings.json`。Claude Code 支援 exec 格式，直接使用 `command` 與 `args` 欄位。手動設定與插件安裝擇一即可。 [Claude Code hooks 官方文件](https://code.claude.com/docs/en/hooks)
 
 - `--memory-root`：記憶庫路徑。無法在 hook 指令帶參數時改設環境變數 `INK_MIST_MEMORY_ROOT`；兩者都有時以參數為準，都沒有時注入「記憶庫路徑未設定」的失敗通知。
-- `--platform` 用來選擇 hook 平台，支援 `claude-code` 和 `codex`，預設為 `claude-code`。
+- `--platform` 用來選擇 hook 平台，支援 `claude-code`、`codex`、`antigravity` 和 `opencode`，預設為 `claude-code`。
 - `timeout` 要大於 3 秒，讓程式自己的逾時先生效。
 - session 去重狀態放在 `%LOCALAPPDATA%/ink-mist-memory/sessions/`，可用環境變數 `INK_MIST_SESSION_DIR` 改位置。
 - 記憶庫的解析結果快取在 `%LOCALAPPDATA%/ink-mist-memory/cache/`，記憶檔、`AGENTS.md` 或程式本身變動時自動重新解析；可用環境變數 `INK_MIST_CACHE_DIR` 改位置。
@@ -133,6 +133,39 @@ Codex 預設啟用 hooks。啟動 Codex CLI 後，開啟 `/hooks`，確認兩個
 開啟 Codex 內建記憶功能（`[features] memories = true`）時，Codex 會在記憶資料夾（`$CODEX_HOME/memories` 或 `memories_v2`）派出整理 agent；工作目錄在這兩個資料夾內的 session 不注入，紀錄的 `notes` 會標明略過原因。
 
 宣告的 `additionalContextLimit` 替提示注入及 session 開始時的必載內容保留 token 空間。若超過該上限，Codex 會改送預覽。
+
+## 接上 Antigravity CLI（agy）
+
+執行 `pnpm build`，在 [hook 宣告](hook-declaration.json) 選 `platforms.antigravity`，依〈Hook 宣告〉展開後加入 `~/.gemini/config/hooks.json`。這個檔的最外層是 hook 名稱，事件的陣列直接放 handler，沒有 matcher group；`command` 是 shell 指令字串，Windows 上由 `cmd /c` 執行：
+
+```json
+{
+  "ink-mist-memory": {
+    "SessionStart": [
+      { "type": "command", "command": "node <repo>/dist/hook.js --platform antigravity --memory-root <記憶庫>", "timeout": 10 }
+    ],
+    "PreInvocation": [
+      { "type": "command", "command": "node <repo>/dist/hook.js --platform antigravity --memory-root <記憶庫>", "timeout": 10 }
+    ]
+  }
+}
+```
+
+agy 沒有送出提示的事件，改用每次呼叫模型前的 `PreInvocation`，只在每回合第一次呼叫時注入，其餘直接略過、不寫紀錄。agy 也沒有壓縮事件，對話壓縮後去重不會重置。[Antigravity hooks 官方文件](https://antigravity.google/docs/hooks)
+
+## 接上 opencode
+
+需要 opencode v2。opencode 的 hook 是在行程內執行的插件，不在 hook 宣告內。執行 `pnpm build`，在 `~/.config/opencode/opencode.jsonc` 加入：
+
+```json
+{
+  "plugins": [
+    { "package": "<repo>/dist/opencode", "options": { "memoryRoot": "<記憶庫>" } }
+  ]
+}
+```
+
+插件會另開 `node` 執行 `dist/hook.js`，`node` 須在 PATH 內。必載內容放進 system，相關記憶存在該則訊息的 metadata，呼叫模型時才接上，所以對話畫面看不到注入的文字。壓縮對話時重置去重；子 agent 的 session 不注入。[opencode 插件官方文件](https://opencode.ai/v2/docs/build/plugins/server)
 
 還沒安裝 hook 的 agent 可在全域指示裡要求開工時照 `AGENTS.legacy-read.md` 自行讀記憶。
 
@@ -155,6 +188,7 @@ pnpm lint   # ESLint
 比對核心與平台無關，各 agent 平台只差在 hook 的輸入輸出格式，由 `src/platforms/` 下的轉接層處理：
 
 - `src/platforms/`：平台轉接層，把原生事件（如 Claude Code 的 `UserPromptSubmit`）對應到核心事件（`session-start`、`prompt-submit`），並決定輸出格式與單次注入的字元上限。接新平台時新增一個轉接層檔並列進 `PLATFORMS`。
+- `src/opencode/`：opencode 插件，把 session hook 轉成對 `dist/hook.js` 的呼叫。
 - `src/shell/`：hook 共用外殼：3 秒逾時、worker、截斷、去重、失敗通知與注入紀錄。
 - `src/handlers/`、`src/match/`、`src/memory/`：依核心事件產出注入內容：讀記憶庫、比對、排序。
 

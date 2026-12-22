@@ -30,6 +30,18 @@
         "timeout": 10,
         "additionalContextLimit": 30000
       }
+    },
+    "antigravity": {
+      "events": {
+        "SessionStart": {},
+        "PreInvocation": {}
+      },
+      "handler": {
+        "type": "command",
+        "command": "node",
+        "args": ["{{entrypoint}}", "--platform", "antigravity", "--memory-root", "{{memoryRoot}}"],
+        "timeout": 10
+      }
     }
   }
 }
