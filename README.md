@@ -136,7 +136,7 @@ Codex 預設啟用 hooks。啟動 Codex CLI 後，開啟 `/hooks`，確認兩個
 
 ## 接上 Antigravity CLI（agy）
 
-執行 `pnpm build`，在 [hook 宣告](hook-declaration.json) 選 `platforms.antigravity`，依〈Hook 宣告〉展開後加入 `~/.gemini/config/hooks.json`。這個檔的最外層是 hook 名稱，事件的陣列直接放 handler，沒有 matcher group；`command` 是 shell 指令字串，Windows 上由 `cmd /c` 執行：
+執行 `pnpm build`，在 [hook 宣告](hook-declaration.json) 選 `platforms.antigravity`，依〈Hook 宣告〉展開後加入 `~/.gemini/config/hooks.json`。這個檔的最外層是 hook 名稱，`SessionStart` 與 `PreInvocation` 的陣列直接放 handler，不用 `PreToolUse`、`PostToolUse` 那種 matcher group；`command` 是 shell 指令字串，Windows 上由 `cmd /c` 執行：
 
 ```json
 {
