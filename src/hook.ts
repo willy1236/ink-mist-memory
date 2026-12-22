@@ -3,6 +3,7 @@
  * hook 入口：`node dist/hook.js --memory-root <路徑> [--platform <平台>]`，從 stdin 讀 hook JSON，
  * 由平台轉接層轉成核心事件後分派處理函式。記憶庫路徑也可改用環境變數 `INK_MIST_MEMORY_ROOT`，
  * 未指定平台時為 Claude Code。一律以 exit code 0 結束。
+ * 環境變數 `INK_MIST_MEMORY_DISABLED` 為 `1` 時只輸出平台的空內容。
  */
 // 靜態 import 只放 watchdog 與失敗通知用得到的輕量模組；其餘在 watchdog 設好後才載入，
 // 磁碟卡住時載入慢也逃不過 3 秒時限
@@ -20,6 +21,10 @@ import { writeLog } from './shell/log.js';
 const WATCHDOG_MARGIN_MS = 100;
 /** 測試用：以 JSON `{ "<核心事件>": "<模組路徑>" }` 覆寫處理函式表。 */
 const HANDLERS_ENV = 'INK_MIST_HANDLERS';
+/** 值為 `1` 時停用整支 hook，供測試與評測讓單次執行收不到記憶。 */
+const DISABLED_ENV = 'INK_MIST_MEMORY_DISABLED';
+/** 停用時等呼叫端寫完 stdin 的上限。 */
+const DRAIN_LIMIT_MS = 1000;
 
 const startedAt = performance.timeOrigin;
 /** 行程啟動到外殼的靜態 import 載入完成，watchdog 觸發時一併記下，分辨是不是卡在啟動。 */
@@ -62,20 +67,31 @@ const failAndExit = createFailAndExit({
   exit: () => process.exit(0),
 });
 
+/**
+ * 停用時的整個流程：輸出空內容就結束，不載入外殼，所以不讀記憶庫、不寫紀錄與 session 狀態。
+ * stdin 仍讀完丟掉，避免呼叫端寫入時遇到斷掉的 pipe；呼叫端不關閉 stdin 時最多等 `DRAIN_LIMIT_MS`。
+ */
+function staySilent(): void {
+  process.stdout.write(platform.emptyOutput ?? '');
+  setTimeout(() => process.exit(0), DRAIN_LIMIT_MS).unref();
+  process.stdin.on('error', () => process.exit(0));
+  process.stdin.resume();
+}
+
 /** 外殼目前進行到哪一步，供 watchdog 觸發時說明卡在哪。 */
 let shellStage = '讀取 stdin';
 
-const watchdog = setTimeout(
-  () => failAndExit(`外殼逾時（超過 3 秒）：停在${shellStage}；行程啟動到外殼載入完成花了 ${shellLoadedMs} ms`),
-  Math.max(0, startedAt + TIMEOUT_MS - WATCHDOG_MARGIN_MS - Date.now()),
-);
-watchdog.unref();
+async function run(): Promise<void> {
+  const watchdog = setTimeout(
+    () => failAndExit(`外殼逾時（超過 3 秒）：停在${shellStage}；行程啟動到外殼載入完成花了 ${shellLoadedMs} ms`),
+    Math.max(0, startedAt + TIMEOUT_MS - WATCHDOG_MARGIN_MS - Date.now()),
+  );
+  watchdog.unref();
 
-// 與讀 stdin 同時載入；失敗留到 await 時再處理，避免變成未處理的 rejection
-const modules = Promise.all([import('./shell/run-hook.js'), import('./handlers/registry.js')]);
-modules.catch(() => undefined);
+  // 與讀 stdin 同時載入；失敗留到 await 時再處理，避免變成未處理的 rejection
+  const modules = Promise.all([import('./shell/run-hook.js'), import('./handlers/registry.js')]);
+  modules.catch(() => undefined);
 
-async function main(): Promise<void> {
   try {
     const text = await readStdin();
     shellStage = '解析 hook 輸入';
@@ -107,4 +123,5 @@ async function main(): Promise<void> {
 }
 
 process.on('uncaughtException', (err) => failAndExit(`外殼錯誤：${err.message}`));
-void main();
+if (process.env[DISABLED_ENV] === '1') staySilent();
+else void run();
