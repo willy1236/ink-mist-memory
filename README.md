@@ -113,6 +113,7 @@ repo 根目錄本身就是插件，也是只含這個插件的 marketplace（`.c
 在 [hook 宣告](hook-declaration.json) 選 `platforms.claude-code`，依〈Hook 宣告〉展開後加入 `~/.claude/settings.json`。Claude Code 支援 exec 格式，直接使用 `command` 與 `args` 欄位。手動設定與插件安裝擇一即可。 [Claude Code hooks 官方文件](https://code.claude.com/docs/en/hooks)
 
 - `--memory-root`：記憶庫路徑。無法在 hook 指令帶參數時改設環境變數 `INK_MIST_MEMORY_ROOT`；兩者都有時以參數為準，都沒有時注入「記憶庫路徑未設定」的失敗通知。
+- 環境變數 `INK_MIST_MEMORY_DISABLED` 設為 `1` 時，整支 hook 只輸出平台的空內容：不讀記憶庫、不寫注入紀錄與 session 狀態，也不送失敗通知；其他值與未設定相同。用於測試或評測時讓單次執行收不到記憶，例如 `INK_MIST_MEMORY_DISABLED=1 claude`。各平台都適用。
 - `--platform` 用來選擇 hook 平台，支援 `claude-code`、`codex`、`antigravity` 和 `opencode`，預設為 `claude-code`。
 - `timeout` 要大於 3 秒，讓程式自己的逾時先生效。
 - session 去重狀態放在 `%LOCALAPPDATA%/ink-mist-memory/sessions/`，可用環境變數 `INK_MIST_SESSION_DIR` 改位置。

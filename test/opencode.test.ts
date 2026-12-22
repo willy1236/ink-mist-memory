@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type pluginModule from '../src/opencode/server.js';
 import type { PluginContext } from '../src/opencode/server.js';
 import { memoryStore, readLogs, tempDir } from './helpers.js';
@@ -67,4 +67,16 @@ it('子 agent 的 session 不注入', async () => {
   expect((await p.prompt(s, '查看專案慣例')).metadata).toEqual({ other: 1 });
   expect((await p.context(s)).system).toEqual([]);
   expect(readLogs(root)).toEqual([]);
+});
+
+it('INK_MIST_MEMORY_DISABLED=1 傳到 hook.js：不注入、不寫紀錄', async () => {
+  vi.stubEnv('INK_MIST_MEMORY_DISABLED', '1');
+  const root = store();
+  const p = await load(root);
+  const s = id();
+  expect((await p.prompt(s, '查看專案慣例')).metadata).toEqual({ other: 1 });
+  expect((await p.context(s)).system).toEqual([]);
+  await p.compaction(s);
+  expect(readLogs(root)).toEqual([]);
+  vi.unstubAllEnvs();
 });
