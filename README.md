@@ -18,7 +18,7 @@ agent ──hook──▶ node dist/hook.js --platform <平台> --memory-root <�
 - `node dist/lint.js --memory-root <記憶庫> [--json]`：用注入器同一套解析器檢查記憶庫，回報 frontmatter、aliases、repos、資料夾子檔清單、頂層 `[why]`、條目數與時間敘述等問題；有 error 時 exit 1。
 - `node dist/report.js --memory-root <記憶庫> [--days N]`：注入紀錄的健康報告，含失敗率與原因、耗時、注入量，以及用目前規則重新比對後仍會靠名稱命中的重複開頭（漏網的機器訊息格式）。「異常」一節只列超過門檻的項目。
 
-注入出錯、崩潰或超過 3 秒時，改為輸出失敗通知，請 agent 照 `AGENTS.legacy-read.md` 自己讀記憶。每次呼叫都在 `<記憶庫>/_injection-log/` 寫一筆紀錄。
+注入出錯、崩潰或超過 5 秒時，改為輸出失敗通知，請 agent 照 `AGENTS.legacy-read.md` 自己讀記憶。逾時且起步超過 500 ms 時視為電腦負載高，通知改為說明記憶系統沒有故障，agent 不必向使用者提起；session 開始時仍要求先讀必載檔。每次呼叫都在 `<記憶庫>/_injection-log/` 寫一筆紀錄，失敗的紀錄以 `failure_kind` 區分 `busy`（負載高）與 `other`。
 
 ## 記憶庫格式
 
@@ -115,7 +115,7 @@ repo 根目錄本身就是插件，也是只含這個插件的 marketplace（`.c
 - `--memory-root`：記憶庫路徑。無法在 hook 指令帶參數時改設環境變數 `INK_MIST_MEMORY_ROOT`；兩者都有時以參數為準，都沒有時注入「記憶庫路徑未設定」的失敗通知。
 - 環境變數 `INK_MIST_MEMORY_DISABLED` 設為 `1` 時，整支 hook 只輸出平台的空內容：不讀記憶庫、不寫注入紀錄與 session 狀態，也不送失敗通知；其他值與未設定相同。用於測試或評測時讓單次執行收不到記憶，例如 `INK_MIST_MEMORY_DISABLED=1 claude`。各平台都適用。
 - `--platform` 用來選擇 hook 平台，支援 `claude-code`、`codex`、`antigravity` 和 `opencode`，預設為 `claude-code`。
-- `timeout` 要大於 3 秒，讓程式自己的逾時先生效。
+- `timeout` 要大於 5 秒，讓程式自己的逾時先生效。
 - session 去重狀態放在 `%LOCALAPPDATA%/ink-mist-memory/sessions/`，可用環境變數 `INK_MIST_SESSION_DIR` 改位置。
 - 記憶庫的解析結果快取在 `%LOCALAPPDATA%/ink-mist-memory/cache/`，記憶檔、`AGENTS.md` 或程式本身變動時自動重新解析；可用環境變數 `INK_MIST_CACHE_DIR` 改位置。
 
@@ -190,7 +190,7 @@ pnpm lint   # ESLint
 
 - `src/platforms/`：平台轉接層，把原生事件（如 Claude Code 的 `UserPromptSubmit`）對應到核心事件（`session-start`、`prompt-submit`），並決定輸出格式與單次注入的字元上限。接新平台時新增一個轉接層檔並列進 `PLATFORMS`。
 - `src/opencode/`：opencode 插件，把 session hook 轉成對 `dist/hook.js` 的呼叫。
-- `src/shell/`：hook 共用外殼：3 秒逾時、worker、截斷、去重、失敗通知與注入紀錄。
+- `src/shell/`：hook 共用外殼：5 秒逾時、worker、截斷、去重、失敗通知與注入紀錄。
 - `src/handlers/`、`src/match/`、`src/memory/`：依核心事件產出注入內容：讀記憶庫、比對、排序。
 
 ## 授權

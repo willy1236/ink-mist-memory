@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const METADATA_KEY = 'inkMistMemory';
-/** 大於 hook.js 自己的 3 秒時限，讓它先輸出失敗通知。 */
+/** 大於 hook.js 自己的時間預算，讓它先輸出失敗通知。 */
 const HOOK_TIMEOUT_MS = 10_000;
 const HOOK = fileURLToPath(new URL('../hook.js', import.meta.url));
 const FALLBACK = '記憶自動注入失敗：無法執行記憶 hook。請在回覆中提一句「這次記憶自動注入失敗」。';

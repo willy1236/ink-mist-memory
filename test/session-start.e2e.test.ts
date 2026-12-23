@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { failureNotice } from '../src/shell/notice.js';
+import { TIMEOUT_MS } from '../src/shell/budget.js';
+import { failureNotice, type FailureKind } from '../src/shell/notice.js';
 import { sessionState } from '../src/shell/session-state.js';
 import { handlerModule, memoryStore, readLogs, runCli, tempDir } from './helpers.js';
 
@@ -55,7 +56,7 @@ describe('SessionStart 處理函式（dist/hook.js）', () => {
       expect(logs).toHaveLength(1);
       expect(logs[0]).toMatchObject({ event: 'SessionStart', session_id: 's1', source, notes: [] });
       expect(logs[0]!.failure).toBeUndefined();
-      expect(r.ms).toBeLessThan(3000);
+      expect(r.ms).toBeLessThan(TIMEOUT_MS);
     },
   );
 
@@ -89,7 +90,8 @@ describe('SessionStart 處理函式（dist/hook.js）', () => {
       INK_MIST_HANDLERS: JSON.stringify({ 'session-start': handlerModule(tempDir(), body) }),
     });
     expect(r.code).toBe(0);
-    expect(context(r.stdout)).toBe(failureNotice(root));
+    const kind = readLogs(root)[0]!.failure_kind as FailureKind;
+    expect(context(r.stdout)).toBe(failureNotice(root, { kind, event: 'session-start' }));
     expect(sessionState('s1', sessions).get()).toEqual({ injectedIds: [], indexInjected: false });
   });
 

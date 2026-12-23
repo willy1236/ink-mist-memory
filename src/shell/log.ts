@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { FailureKind } from './notice.js';
 
 export const LOG_DIR_NAME = '_injection-log';
 const RETENTION_DAYS = 30;
@@ -16,6 +17,8 @@ export interface LogRecord {
   index: boolean;
   notes: string[];
   failure?: string;
+  /** 有 `failure` 時的種類：電腦負載高造成的逾時或其他。較舊的紀錄沒有這欄。 */
+  failure_kind?: FailureKind;
   duration_ms: number;
   /**
    * 處理函式成功時各階段完成的時間點，皆從入口被呼叫起算（ms）：

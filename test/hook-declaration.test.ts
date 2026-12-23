@@ -31,7 +31,7 @@ test('antigravity declares its native events', () => {
   const { events, handler } = JSON.parse(fs.readFileSync('hook-declaration.json', 'utf8')).platforms.antigravity;
   expect(events).toEqual({ SessionStart: {}, PreInvocation: {} });
   expect(handler.args).toEqual(['{{entrypoint}}', '--platform', 'antigravity', '--memory-root', '{{memoryRoot}}']);
-  expect(handler.timeout).toBeGreaterThan(3);
+  expect(handler.timeout).toBeGreaterThan(5);
 });
 
 test.each(['claude-code', 'codex'])('%s declares both injection events and a runnable entry point', (platform) => {
@@ -43,7 +43,7 @@ test.each(['claude-code', 'codex'])('%s declares both injection events and a run
   expect(handler.command).toBe('node');
   expect(handler.args[0]).toBe('{{entrypoint}}');
   expect(handler.args).toContain('{{memoryRoot}}');
-  expect(handler.timeout).toBeGreaterThan(3);
+  expect(handler.timeout).toBeGreaterThan(5);
   if (platform === 'codex') expect(handler.additionalContextLimit).toBeGreaterThan(0);
   expect(fs.existsSync(declaration.entrypoint)).toBe(true);
 });

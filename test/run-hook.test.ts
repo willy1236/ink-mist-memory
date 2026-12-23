@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import { claudeCode } from '../src/platforms/index.js';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { failureNotice } from '../src/shell/notice.js';
+import { TIMEOUT_MS } from '../src/shell/budget.js';
+import { failureNotice, SLOW_STARTUP_MS } from '../src/shell/notice.js';
 import { runHook, type RunHookOptions } from '../src/shell/run-hook.js';
 import { sessionState } from '../src/shell/session-state.js';
 import type { HookInput } from '../src/shell/types.js';
@@ -27,6 +28,7 @@ function setup() {
   return { memoryRoot, sessionDir, out, opts, context, dir: tempDir() };
 }
 
+const BUSY = { kind: 'busy', event: 'prompt-submit' } as const;
 const prompt = (p = 'hello'): HookInput => ({ event: 'prompt-submit', nativeEvent: 'UserPromptSubmit', sessionId: 's1', cwd: 'D:/repo', prompt: p });
 const start: HookInput = { event: 'session-start', nativeEvent: 'SessionStart', sessionId: 's1', cwd: 'D:/repo', source: 'startup' };
 
@@ -61,14 +63,23 @@ describe('runHook', () => {
     expect(readLogs(t.memoryRoot)[0]).toMatchObject({ failure: expect.stringContaining(reason) });
   });
 
-  it('超過 3 秒（從入口被呼叫起算）時輸出失敗通知並記錄逾時', async () => {
+  it('入口被呼叫起已超過 3 秒、不到 5 秒完成時照常注入', async () => {
+    const t = setup();
+    const h = handlerModule(t.dir, result(`{ sections: ['ok'], candidates: ${entriesJs(1)} }`));
+    const r = await runHook(prompt(), h, { ...t.opts, startedAt: Date.now() - 3200 });
+    expect(r.record.failure).toBeUndefined();
+    expect(t.context(r)?.additionalContext).toContain('ok');
+    expect(sessionState('s1', t.sessionDir).get().injectedIds).toEqual(['id-0']);
+  });
+
+  it('超過 5 秒（從入口被呼叫起算）時輸出失敗通知並記錄逾時', async () => {
     const t = setup();
     const h = handlerModule(t.dir, `await new Promise((r) => setTimeout(r, 5000)); ${result('{}')}`);
     const began = Date.now();
-    const r = await runHook(prompt(), h, { ...t.opts, startedAt: began - 2000 });
+    const r = await runHook(prompt(), h, { ...t.opts, startedAt: began - 4000 });
     expect(Date.now() - began).toBeLessThan(1500);
-    expect(t.context(r)?.additionalContext).toBe(failureNotice(t.memoryRoot));
-    expect(r.record.failure).toContain('逾時');
+    expect(t.context(r)?.additionalContext).toBe(failureNotice(t.memoryRoot, BUSY));
+    expect(r.record.failure).toContain('處理函式逾時（超過 5 秒）');
   });
 
   it('成功時紀錄各階段完成的時間點，依序遞增且不超過總耗時', async () => {
@@ -99,8 +110,55 @@ describe('runHook', () => {
 
   it('呼叫 worker 前時限就用完時，紀錄指出是啟動階段耗盡', async () => {
     const t = setup();
-    const r = await runHook(prompt(), handlerModule(t.dir, result('{}')), { ...t.opts, startedAt: Date.now() - 3000 });
+    const r = await runHook(prompt(), handlerModule(t.dir, result('{}')), { ...t.opts, startedAt: Date.now() - 5000 });
     expect(r.record.failure).toContain('時限在啟動 worker 前已用完');
+  });
+
+  describe('失敗種類', () => {
+    const hang = `await new Promise((r) => setTimeout(r, 30000));`;
+    const slow = (ms = SLOW_STARTUP_MS + 100) => Date.now() - ms;
+
+    it.each([
+      ['起步慢而處理函式逾時', hang, () => ({ startedAt: slow(), timeoutMs: SLOW_STARTUP_MS + 700 }), 'busy'],
+      ['啟動 worker 前時限已用完', hang, () => ({ startedAt: slow(TIMEOUT_MS) }), 'busy'],
+      ['起步正常而處理函式卡住', hang, () => ({ timeoutMs: 700 }), 'other'],
+      ['起步慢但程式出錯', `throw new Error('x');`, () => ({ startedAt: slow() }), 'other'],
+      ['起步慢但 worker 崩潰', `process.exit(3);`, () => ({ startedAt: slow() }), 'other'],
+      ['起步慢但讀不到檔案', result(`{ failed: '讀不到' }`), () => ({ startedAt: slow() }), 'other'],
+    ] as const)('%s', async (_name, body, over, kind) => {
+      const t = setup();
+      const r = await runHook(prompt(), handlerModule(t.dir, body), { ...t.opts, ...over() });
+      if (body === hang) expect(r.record.failure).toContain('逾時');
+      expect(r.record.failure_kind).toBe(kind);
+      expect(readLogs(t.memoryRoot)[0]).toMatchObject({ failure_kind: kind });
+      expect(t.context(r)?.additionalContext).toBe(failureNotice(t.memoryRoot, { kind, event: 'prompt-submit' }));
+    });
+
+    it('成功時不記 failure_kind', async () => {
+      const t = setup();
+      const r = await runHook(prompt(), handlerModule(t.dir, result('{}')), t.opts);
+      expect(r.record).not.toHaveProperty('failure_kind');
+    });
+
+    it('負載通知：說明沒有故障、指向舊版讀取規則、不必提起；session 開始時要求先讀必載檔', () => {
+      const legacy = path.resolve('m/AGENTS.legacy-read.md').replaceAll('\\', '/');
+      const onPrompt = failureNotice('m', BUSY);
+      const onStart = failureNotice('m', { kind: 'busy', event: 'session-start' });
+      for (const text of [onPrompt, onStart]) {
+        expect(text).toContain('電腦負載高');
+        expect(text).toContain('記憶系統沒有故障');
+        expect(text).toContain(legacy);
+        expect(text).toContain('不必在回覆中向使用者提起，也不必查原因');
+        expect(text).not.toContain('記憶自動注入失敗');
+      }
+      expect(onPrompt).toContain('需要記憶時');
+      expect(onStart).not.toContain('需要記憶時');
+      expect(onStart).toContain('先照');
+      expect(onStart).toContain('preferences.md、conduct.md');
+      // 輸入還沒解析出事件時，可能是 session 開始
+      expect(failureNotice('m', { kind: 'busy' })).toBe(onStart);
+      expect(failureNotice(undefined, BUSY)).toBe(failureNotice(undefined));
+    });
   });
 
   it('失敗通知以絕對路徑指向 AGENTS.legacy-read.md', () => {

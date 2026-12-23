@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { TIMEOUT_MS } from '../src/shell/budget.js';
 import { listMemoryFiles, loadMemory, normalize } from '../src/memory/index.js';
 import { tempDir } from './helpers.js';
 
@@ -273,7 +274,7 @@ describe('loadMemory 錯誤與效能', () => {
 
   // 設 INK_MIST_REAL_STORE 指向實際記憶庫時才跑
   const realStore = process.env.INK_MIST_REAL_STORE ?? '';
-  it.runIf(realStore !== '' && fs.existsSync(realStore))('以實際記憶庫全庫解析（新行程、含模組載入）在 3 秒內完成', () => {
+  it.runIf(realStore !== '' && fs.existsSync(realStore))('以實際記憶庫全庫解析（新行程、含模組載入）在時間預算內完成', () => {
     const mod = pathToFileURL(path.resolve('dist/memory/index.js')).href;
     const script = `import { performance } from 'node:perf_hooks';
 const t0 = performance.now();
@@ -287,6 +288,6 @@ console.log(JSON.stringify({ total: Math.round(t2), importMs: Math.round(t1 - t0
       total: number;
     };
     console.log('記憶庫全庫解析耗時', out);
-    expect(out.total).toBeLessThan(3000);
+    expect(out.total).toBeLessThan(TIMEOUT_MS);
   });
 });

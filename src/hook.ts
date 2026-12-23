@@ -6,16 +6,16 @@
  * 環境變數 `INK_MIST_MEMORY_DISABLED` 為 `1` 時只輸出平台的空內容。
  */
 // 靜態 import 只放 watchdog 與失敗通知用得到的輕量模組；其餘在 watchdog 設好後才載入，
-// 磁碟卡住時載入慢也逃不過 3 秒時限
+// 磁碟卡住時載入慢也逃不過時間預算
 import { performance } from 'node:perf_hooks';
 import { DEFAULT_PLATFORM, findPlatform, PLATFORMS } from './platforms/index.js';
-import { TIMEOUT_MS } from './shell/budget.js';
+import { OVER_BUDGET, TIMEOUT_MS } from './shell/budget.js';
 import { parseMemoryRoot, parsePlatformName } from './shell/cli.js';
 import { createFailAndExit } from './shell/fail.js';
 import { writeLog } from './shell/log.js';
 
 /**
- * 外殼自身卡住時的最後防線：在 3 秒前這麼久強制輸出失敗通知。
+ * 外殼自身卡住時的最後防線：在時間預算用完前這麼久強制輸出失敗通知。
  * `performance.timeOrigin` 不含行程建立的約 50 ms，一併算進預留。
  */
 const WATCHDOG_MARGIN_MS = 100;
@@ -78,12 +78,18 @@ function staySilent(): void {
   process.stdin.resume();
 }
 
+const LOADING_STAGE = '載入外殼模組';
 /** 外殼目前進行到哪一步，供 watchdog 觸發時說明卡在哪。 */
 let shellStage = '讀取 stdin';
 
 async function run(): Promise<void> {
   const watchdog = setTimeout(
-    () => failAndExit(`外殼逾時（超過 3 秒）：停在${shellStage}；行程啟動到外殼載入完成花了 ${shellLoadedMs} ms`),
+    () =>
+      failAndExit(
+        `外殼逾時（${OVER_BUDGET}）：停在${shellStage}；行程啟動到外殼載入完成花了 ${shellLoadedMs} ms`,
+        // 卡在載入模組時，到呼叫 worker 的時間至少是現在為止
+        shellStage === LOADING_STAGE ? Date.now() - startedAt : shellLoadedMs,
+      ),
     Math.max(0, startedAt + TIMEOUT_MS - WATCHDOG_MARGIN_MS - Date.now()),
   );
   watchdog.unref();
@@ -109,7 +115,7 @@ async function run(): Promise<void> {
       process.exit(0);
     }
     const input = { ...read, cwd: read.cwd === '' ? process.cwd() : read.cwd };
-    shellStage = '載入外殼模組';
+    shellStage = LOADING_STAGE;
     const [{ runHook }, { handlers }] = await modules;
     shellStage = '外殼流程（處理函式之外：重置狀態、組字、輸出或寫紀錄）';
     const override = process.env[HANDLERS_ENV];

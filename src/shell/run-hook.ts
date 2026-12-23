@@ -1,14 +1,14 @@
 import { DEFAULT_PLATFORM, type Platform } from '../platforms/index.js';
 import { cleanupLogs, writeLog, type LogRecord } from './log.js';
-import { failureNotice } from './notice.js';
+import { failureKind, failureNotice } from './notice.js';
 import { fitWithinLimit, SEPARATOR } from './fit.js';
 import { cleanupSessionStates, defaultSessionDir, sessionState } from './session-state.js';
 import { runInWorker } from './worker-runner.js';
-import { MAX_ENTRIES, TIMEOUT_MS } from './budget.js';
+import { MAX_ENTRIES, OVER_BUDGET, TIMEOUT_MS } from './budget.js';
 import type { HandlerContext, HandlerRef, HandlerResult, HookInput, InjectedEntry, ReadonlySessionState } from './types.js';
 
 /**
- * 預留給輸出與寫紀錄的時間：worker 須在 3 秒前這麼久完成。
+ * 預留給輸出與寫紀錄的時間：worker 須在時間預算用完前這麼久完成。
  * 計時起點 `performance.timeOrigin` 不含行程建立的約 50 ms，一併算進預留。
  */
 export const OUTPUT_MARGIN_MS = 200;
@@ -16,7 +16,7 @@ export const ENTRY_HEADER = '以下是與這次提示相關的記憶條目，每
 
 export interface RunHookOptions {
   memoryRoot: string;
-  /** 入口被呼叫的時間（epoch ms），3 秒從此起算。預設為現在。 */
+  /** 入口被呼叫的時間（epoch ms），時間預算從此起算。預設為現在。 */
   startedAt?: number;
   timeoutMs?: number;
   sessionDir?: string;
@@ -117,6 +117,7 @@ export async function runHook(
   }
 
   // 處理函式
+  let timeoutStartupMs: number | undefined;
   let result: HandlerResult | undefined;
   let timing: LogRecord['timing'];
   if (!handler) {
@@ -139,7 +140,8 @@ export async function runHook(
     const beforeWorker = Date.now() - startedAt;
     const outcome = await runInWorker(handler, ctx, deadline - OUTPUT_MARGIN_MS - Date.now());
     if (outcome.kind === 'timeout') {
-      failures.push(`處理函式逾時（超過 3 秒）：行程啟動到呼叫 worker 花了 ${beforeWorker} ms；${outcome.detail}`);
+      timeoutStartupMs = beforeWorker;
+      failures.push(`處理函式逾時（${OVER_BUDGET}）：行程啟動到呼叫 worker 花了 ${beforeWorker} ms；${outcome.detail}`);
     } else if (outcome.kind === 'error') {
       failures.push(outcome.reason);
     } else {
@@ -186,7 +188,9 @@ export async function runHook(
     }
   }
   let body = joinParts([sectionsText, entriesText]);
-  if (failures.length > 0) body = joinParts([body, failureNotice(memoryRoot)]);
+  // 逾時之外還有別的失敗時，按一般失敗處理
+  const kindNow = () => failureKind(failures.length === 1 ? timeoutStartupMs : undefined);
+  if (failures.length > 0) body = joinParts([body, failureNotice(memoryRoot, { kind: kindNow(), event: input.event })]);
   if (isSessionStart && body.length > maxChars) {
     notes.push(`session 開始的注入內容 ${body.length} 字元，超過 ${maxChars} 字元，請精簡必載檔`);
   }
@@ -209,7 +213,7 @@ export async function runHook(
   // 去重：只有確認輸出完成且未逾時才記
   if (written && result) {
     if (Date.now() > deadline) {
-      notes.push('輸出完成時已超過 3 秒，本次條目未記入去重');
+      notes.push(`輸出完成時已${OVER_BUDGET}，本次條目未記入去重`);
     } else {
       try {
         if (used.length > 0) state.markInjected(used.map((e) => e.id));
@@ -233,7 +237,7 @@ export async function runHook(
     entries: written ? used.map(({ id, file, signal }) => ({ id, file, signal })) : [],
     index: written && !!result?.isIndex && sectionsText !== '',
     notes,
-    ...(failures.length > 0 && { failure: failures.join('；') }),
+    ...(failures.length > 0 && { failure: failures.join('；'), failure_kind: kindNow() }),
     duration_ms: Date.now() - startedAt,
     ...(timing !== undefined && { timing }),
   };

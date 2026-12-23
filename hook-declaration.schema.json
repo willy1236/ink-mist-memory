@@ -71,7 +71,7 @@
               "type": "array",
               "items": { "type": "string" }
             },
-            "timeout": { "type": "integer", "exclusiveMinimum": 3, "description": "Seconds." },
+            "timeout": { "type": "integer", "exclusiveMinimum": 5, "description": "Seconds." },
             "additionalContextLimit": { "type": "integer", "minimum": 1, "description": "Codex context limit in tokens." }
           }
         }

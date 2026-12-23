@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { claudeCode } from '../src/platforms/index.js';
+import { claudeCode, PLATFORMS } from '../src/platforms/index.js';
 import { createFailAndExit, shellFailure } from '../src/shell/fail.js';
 import type { LogRecord } from '../src/shell/log.js';
 import { failureNotice } from '../src/shell/notice.js';
@@ -13,6 +13,19 @@ describe('shellFailure', () => {
       hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: failureNotice('D:/m') },
     });
     expect(r.record).toMatchObject({ session_id: 's', cwd: 'D:/x', prompt: 'p', failure: '外殼逾時', duration_ms: 2950 });
+  });
+
+  it.each([
+    ['逾時且起步慢', true, 501, 'busy'],
+    ['逾時但起步正常', true, 500, 'other'],
+    ['出錯且起步慢', false, 3000, 'other'],
+  ] as const)('%s → failure_kind %#', (_name, timedOut, startupMs, kind) => {
+    for (const platform of PLATFORMS) {
+      const input = platform.readInput(raw);
+      const r = shellFailure({ memoryRoot: 'D:/m', platform, startedAt: 0, raw, outputStarted: false, reason: 'x', ...(timedOut && { startupMs }) });
+      expect(r.record.failure_kind).toBe(kind);
+      expect(r.output).toBe(platform.formatOutput(input, failureNotice('D:/m', { kind, event: input.event })));
+    }
   });
 
   it('已開始輸出：不再輸出，仍寫一筆註明「輸出後」的紀錄', () => {
