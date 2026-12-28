@@ -5,7 +5,10 @@
  * 可跨行（內含 `<<<…>>>` 的說明），但不跨空行，免得一路吃到使用者文字。
  * 以通用慣例辨認，不逐一列舉 Orca 的每種訊息。
  */
-const HEADER = String.raw`\[(?!Image #|Pasted text #)[A-Z](?:[^\]\n]|\](?=[\]},"])|\n(?!\n))*?\][ \t]*(?=\n|$)`;
+const BRACKET_HEADER = String.raw`\[(?!Image #|Pasted text #)[A-Z](?:[^\]\n]|\](?=[\]},"])|\n(?!\n))*?\][ \t]*(?=\n|$)`;
+/** 「問過的問題還沒人回」提醒：指令說明裡有 `[--ask …]` 這類方括號，不符合通用標頭，以固定開頭辨認。 */
+const ASK_REMINDER = String.raw`\[Orca: if you asked your owner a question in this chat that[^\n]*\](?=[ \t]*(?:\n|$))`;
+const HEADER = String.raw`(?:${ASK_REMINDER}|${BRACKET_HEADER})`;
 /** `<<<…>>>` 包起來的資料區塊。 */
 const BLOCK = String.raw`<<<[ \t]*\n[\s\S]*?\n>>>[ \t]*(?:\n|$)`;
 

@@ -384,3 +384,14 @@ describe('matchText：第 2 輪審查修正', () => {
     }
   });
 });
+
+describe('matchText：內含方括號的提醒', () => {
+  const ASK_HINT =
+    "[Orca: if you asked your owner a question in this chat that's still unanswered, run item set <n> [--ask '<question?>' [--option '...']... [--multi]]... (one decision per --ask). Add an item if you need one.]";
+  it('提醒內含方括號：去掉提醒，保留使用者文字', () => {
+    expect(matchText(ASK_HINT)).toBeNull();
+    expect(matchText(`${ASK_HINT}\n\n我想試試看`)?.trim()).toBe('我想試試看');
+    expect(matchText(`[Orca: your live work now]\n<<<\nx\n>>>\n\n${ASK_HINT}\n\n收工`)?.trim()).toBe('收工');
+    expect(matchText(`[Orca rules update: x]\nshark 規則\n${ASK_HINT}\n\n收工`)?.trim()).toBe('收工');
+  });
+});
