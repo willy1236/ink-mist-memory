@@ -13,6 +13,14 @@ const HEADER = String.raw`(?:${ASK_REMINDER}|${BRACKET_HEADER})`;
 const BLOCK = String.raw`<<<[ \t]*\n[\s\S]*?\n>>>[ \t]*(?:\n|$)`;
 
 /**
+ * 記憶變更通知的 `Added:`／`Removed:` 區塊：Orca 會把後續文字直接接在收尾的 `>>>` 後面，所以不要求換行。
+ * 只用在標頭之後，使用者自己打的 `Added:` 不受影響。
+ */
+const DIFF_BLOCK = String.raw`(?:Added|Removed):[ \t]*\n<<<[ \t]*\n[\s\S]*?\n>>>[ \t]*\n?`;
+/** 區塊前的標籤行；後面緊接 `<<<` 的 `Added:`／`Removed:` 留給 DIFF_BLOCK，免得往後找到使用者貼的 `>>>`。 */
+const LABEL = String.raw`(?!(?:Added|Removed):[ \t]*\n<<<)[A-Z][A-Za-z ]*:[^\n]*\n`;
+
+/**
  * 開頭的機器訊息區塊，依序嘗試（先列的優先）：
  * - harness 的 XML 標籤（system-reminder、agent-message、task-notification）
  * - Orca 的 `──── From:` 訊息：內文可能夾帶終端畫面的橫線，所以貪婪比對到最後一條整行橫線
@@ -33,7 +41,7 @@ const MACHINE_BLOCK = new RegExp(
       String.raw`<(system-reminder|agent-message|task-notification)\b[^>]*>[\s\S]*?<\/\1>`,
       String.raw`─{4} From: [^\n]*\n[\s\S]*\n─{20,}[ \t]*(?:\n|$)`,
       String.raw`\[Orca: you are in your first run[^\n]*\]\s*## First run\n(?:- [^\n]*(?:\n|$))+`,
-      String.raw`${HEADER}\n(?:(?:[A-Z][A-Za-z ]*:[^\n]*\n)*\s*${BLOCK})+`,
+      String.raw`${HEADER}\n(?:(?:${LABEL})*\s*(?:${DIFF_BLOCK}|${BLOCK}))+`,
       String.raw`${HEADER}\n(?:${BLOCK}|(?!<<<)[^\n]*\n)*?(?=${HEADER}|─{4} From: )`,
       String.raw`${HEADER}(?:\n|$)`,
       String.raw`Look around: find what is waiting on your owner[\s\S]*`,
