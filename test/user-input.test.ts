@@ -493,3 +493,13 @@ describe('matchText：通知的區塊次數與標頭行', () => {
     expect(matchText(p)).toBe(p);
   });
 });
+
+describe('matchText：掃描的邊界', () => {
+  it('<<< 下一行就是 >>> 時，前一個區塊可以收在那裡', () => {
+    expect(matchText('[A]\nfoo\n<<<\nx\n<<<\n>>>\n[B]\n看')).toBe('看');
+  });
+
+  it('協定從詞首字母起算，不成立的前段不吃掉後面的網址', () => {
+    expect(matchText('看 1.http://a/b 與 _x://y 和 1http://x?u=http://y')).toBe('看 1.  與 _  和 1http://x?u= ');
+  });
+});

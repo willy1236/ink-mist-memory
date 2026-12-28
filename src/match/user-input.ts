@@ -1,26 +1,12 @@
+import { headerMessages } from './header.js';
 import { stripNotice } from './notices.js';
 
 /**
- * Orca 的機器訊息標頭 `[Xxx…]`：`]` 在行尾，`[Image #1] 是這個嗎` 這種後面接著字的不算。
- * 標頭內的 `]` 只容許後接 `]`、`}`、`,`、`"`（JSON 結構裡的樣子），否則 `[A] 文字 [B]` 整行會被當成標頭。
- * Claude Code 的佔位符 `[Image #N]`、`[Pasted text #N]` 是使用者輸入的一部分，不算標頭。
- * 可跨行（內含 `<<<…>>>` 的說明），但不跨空行，免得一路吃到使用者文字。
- * 以通用慣例辨認，不逐一列舉 Orca 的每種訊息。
- */
-const HEADER = String.raw`\[(?!Image #|Pasted text #)[A-Z](?:[^\]\n]|\](?=[\]},"])|\n(?!\n))*?\][ \t]*(?=\n|$)`;
-/** `<<<…>>>` 包起來的資料區塊。 */
-const BLOCK = String.raw`<<<[ \t]*\n[\s\S]*?\n>>>[ \t]*(?:\n|$)`;
-
-/**
- * 開頭的機器訊息區塊，依序嘗試（先列的優先）：
+ * 開頭的機器訊息區塊，依序嘗試（先列的優先），之後才是 `headerMessages` 認的 `[…]` 標頭訊息：
  * - harness 的 XML 標籤（system-reminder、agent-message、task-notification）
  * - Orca 的 `──── From:` 訊息：內文可能夾帶終端畫面的橫線，所以貪婪比對到最後一條整行橫線
  * - Orca bot 首次執行的說明：`[Orca: you are in your first run…]` 加其後的 `## First run` 列表，
- *   它後面直接接使用者文字，不能套下面「內文到下一個標頭」的規則
- * - 標頭加 `<<<…>>>` 區塊，可帶多個區塊，區塊前可夾 `Changed: …`、`Added:` 這類標籤行（只收標籤行，免得吃到緊接的使用者文字）：其他 chat 清單、live work、MEMORY.md 全文等
- * - 標頭加內文，內文之後還有另一個標頭或 `──── From:`（SOUL.md、rules update 的整段指示）。
- *   使用者文字一律在最後，所以後面沒有機器訊息的內文算使用者輸入
- * - 單獨的標頭
+ *   它後面直接接使用者文字，不能套標頭訊息「內文到下一個標頭」的規則
  * - Orca bot 的建議產生任務（`Look around: find what is waiting on your owner…`）整段
  * - Orca 自動送出、不帶 `[]` 的單行事件（重啟續作、首次執行開始、卡片回覆、Google 設定）
  * - 整段都是機器產生、不必比對的內容：Claude Code 的 hook 失敗回報、Codex 記憶整理 agent
@@ -32,9 +18,6 @@ const MACHINE_BLOCK = new RegExp(
       String.raw`<(system-reminder|agent-message|task-notification)\b[^>]*>[\s\S]*?<\/\1>`,
       String.raw`─{4} From: [^\n]*\n[\s\S]*\n─{20,}[ \t]*(?:\n|$)`,
       String.raw`\[Orca: you are in your first run[^\n]*\]\s*## First run\n(?:- [^\n]*(?:\n|$))+`,
-      String.raw`${HEADER}\n(?:(?:[A-Z][A-Za-z ]*:[^\n]*\n)*\s*${BLOCK})+`,
-      String.raw`${HEADER}\n(?:${BLOCK}|(?!<<<)[^\n]*\n)*?(?=${HEADER}|─{4} From: )`,
-      String.raw`${HEADER}(?:\n|$)`,
       String.raw`Look around: find what is waiting on your owner[\s\S]*`,
       String.raw`(?:Orca restarted\. Resume the original unfinished user task|Orca: you were just created\.|Card \S+ answered:|Google setup started by your owner)[^\n]*(?:\n|$)`,
       String.raw`Claude \w+(?::\w+)? hook failed \(exit code \d+\)[\s\S]*`,
@@ -60,7 +43,31 @@ const DISPATCH = new RegExp(
 );
 
 /** 網址裡的路徑與參數（如 `scope=profile`）不是使用者在講的東西。 */
-const URL = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
+const URL_RUN = /(?<![a-z0-9+.-])[a-z0-9+.-]+(?=:\/\/\S)/gi;
+const SCHEME_START = /\b[a-z]/gi;
+const NON_SPACE = /\S*/y;
+
+/**
+ * 網址換成空白。整串協定字元一次取走，才不會從每個字元重掃一次；
+ * 協定從串裡第一個位於詞首的字母起算，前面的部分保留。
+ */
+function removeUrls(text: string): string {
+  let kept = '';
+  let from = 0;
+  URL_RUN.lastIndex = 0;
+  for (let run = URL_RUN.exec(text); run; run = URL_RUN.exec(text)) {
+    // 多帶前一個字元，詞首才判得出來。
+    const context = Math.max(run.index - 1, 0);
+    SCHEME_START.lastIndex = run.index - context;
+    const scheme = SCHEME_START.exec(text.slice(context, URL_RUN.lastIndex));
+    if (!scheme) continue;
+    kept += `${text.slice(from, context + scheme.index)} `;
+    NON_SPACE.lastIndex = URL_RUN.lastIndex;
+    NON_SPACE.exec(text);
+    from = URL_RUN.lastIndex = NON_SPACE.lastIndex;
+  }
+  return kept + text.slice(from);
+}
 
 /**
  * 檔案路徑：貼上的指令與路徑裡的專案名不是使用者在講那個專案。路徑可含中文，到空白、引號或全形標點為止；
@@ -88,19 +95,26 @@ const PATH = new RegExp(
 export function matchText(prompt: string): string | null {
   let rest = prompt;
   let dispatched = false;
+  const headerEnd = headerMessages(prompt);
   for (;;) {
     const afterNotice = stripNotice(rest);
     if (afterNotice !== null) {
       rest = afterNotice;
       continue;
     }
-    const machine = MACHINE_BLOCK.exec(rest);
-    const dispatch = machine ? null : DISPATCH.exec(rest);
-    const m = machine ?? dispatch;
-    if (!m) break;
-    dispatched ||= dispatch !== null;
-    rest = rest.slice(m[0].length);
+    const at = prompt.length - rest.length;
+    const machine = MACHINE_BLOCK.exec(rest)?.[0].length;
+    const header = machine === undefined ? headerEnd(at) : null;
+    if (header !== null) {
+      rest = prompt.slice(header);
+      continue;
+    }
+    const dispatch = machine === undefined ? DISPATCH.exec(rest)?.[0].length : undefined;
+    const length = machine ?? dispatch;
+    if (length === undefined) break;
+    dispatched ||= dispatch !== undefined;
+    rest = rest.slice(length);
   }
   if (rest !== prompt && rest.trim() === '') return null;
-  return dispatched ? '' : rest.replace(URL, ' ').replace(PATH, ' ');
+  return dispatched ? '' : removeUrls(rest).replace(PATH, ' ');
 }
