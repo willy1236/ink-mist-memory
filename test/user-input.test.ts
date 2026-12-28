@@ -475,3 +475,21 @@ describe('matchText：處理時間隨長度線性增加', () => {
     expect(time(400_000)).toBeLessThan(Math.max(short, 50) * 10);
   }, 30_000);
 });
+
+describe('matchText：通知的區塊次數與標頭行', () => {
+  const added = 'Added:\n<<<\ny\n>>>看';
+  const removed = 'Removed:\n<<<\ny\n>>>看';
+
+  it('Added、Removed 各最多一次，Removed 要隔一個換行接在後面', () => {
+    expect(matchText(`${MEMORY_DIFF}${added}`)).toBe(added);
+    expect(matchText(`${MEMORY_DIFF}\n${added}`)).toBe(added);
+    expect(matchText(`${MEMORY_DIFF}${removed}`)).toBe(removed);
+    expect(matchText(`${MEMORY_DIFF}\nRemoved:\n<<<\nx\n>>>\n${removed}`)).toBe(removed);
+    expect(matchText(`${MEMORY_DIFF}\nRemoved:\n<<<\nx\n>>>\n${added}`)).toBe(added);
+  });
+
+  it('指示標頭沒有在該行結束：整段保留', () => {
+    const p = `[Orca rules update: x] 看 [Image #1]\n我的文字\n${ASK_HINT}看`;
+    expect(matchText(p)).toBe(p);
+  });
+});
