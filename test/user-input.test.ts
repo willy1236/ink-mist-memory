@@ -416,3 +416,28 @@ describe('matchText：內含方括號的提醒與黏著收尾的記憶變更通�
     expect(matchText('[Orca: note]\n\nAdded: shark 的排程')?.trim()).toBe('Added: shark 的排程');
   });
 });
+
+describe('matchText：item 進行中但沒人做的提醒', () => {
+  const reminder = (lead: string) => `[Orca: ${lead}, set Waiting with what wakes you. Link it with \`worker-start --item <n> --spec '...'\`.]`;
+  const VARIANTS = [
+    reminder('Item 3 is In progress but nothing is running for it: start the work'),
+    reminder('Items 4, 3 are In progress but nothing is running for them: start the work'),
+    reminder('Item 3 is In progress with no live worker or wake-up linked. Otherwise start the work'),
+  ];
+  const FROM = `──── From: TERM_A (term_a) (status) ────\nSubject: x\nshark 內容\n${RULE}`;
+
+  it.each(VARIANTS)('後面黏著 From 訊息或使用者文字時只去掉提醒：%s', (v) => {
+    expect(matchText(`${v}${FROM}`)).toBeNull();
+    expect(matchText(`${v}${FROM}\n看 shark`)?.trim()).toBe('看 shark');
+    expect(matchText(`${v}看 shark`)).toBe('看 shark');
+    expect(matchText(`${v}\n\n看 shark`)?.trim()).toBe('看 shark');
+  });
+
+  it('使用者自己提到 item 的文字保留', () => {
+    for (const p of [
+      'Item 3 is In progress but nothing is running for it，幫我看',
+      '為什麼會跳 [Orca: Item 3 is In progress but nothing is running for it] 這個',
+      '[Orca: Item 3 卡住了] 幫我看',
+    ]) expect(matchText(p)).toBe(p);
+  });
+});

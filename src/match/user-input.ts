@@ -9,6 +9,11 @@ const BRACKET_HEADER = String.raw`\[(?!Image #|Pasted text #)[A-Z](?:[^\]\n]|\](
 /** 「問過的問題還沒人回」提醒：指令說明裡有 `[--ask …]` 這類方括號，不符合通用標頭，以固定開頭辨認。 */
 const ASK_REMINDER = String.raw`\[Orca: if you asked your owner a question in this chat that[^\n]*\](?=[ \t]*(?:\n|$))`;
 const HEADER = String.raw`(?:${ASK_REMINDER}|${BRACKET_HEADER})`;
+/**
+ * item 進行中但沒人做的提醒：Orca 會把下一則訊息直接接在 `]` 後面，不符合標頭的行尾條件，
+ * 以固定開頭辨認，到第一個 `]` 為止。
+ */
+const ITEM_REMINDER = String.raw`\[Orca: Items? \d+(?:, \d+)* (?:is|are) In progress (?:but nothing is running|with no live worker)[^\]\n]*\]`;
 /** `<<<…>>>` 包起來的資料區塊。 */
 const BLOCK = String.raw`<<<[ \t]*\n[\s\S]*?\n>>>[ \t]*(?:\n|$)`;
 
@@ -44,6 +49,7 @@ const MACHINE_BLOCK = new RegExp(
       String.raw`${HEADER}\n(?:(?:${LABEL})*\s*(?:${DIFF_BLOCK}|${BLOCK}))+`,
       String.raw`${HEADER}\n(?:${BLOCK}|(?!<<<)[^\n]*\n)*?(?=${HEADER}|─{4} From: )`,
       String.raw`${HEADER}(?:\n|$)`,
+      ITEM_REMINDER,
       String.raw`Look around: find what is waiting on your owner[\s\S]*`,
       String.raw`(?:Orca restarted\. Resume the original unfinished user task|Orca: you were just created\.|Card \S+ answered:|Google setup started by your owner)[^\n]*(?:\n|$)`,
       String.raw`Claude \w+(?::\w+)? hook failed \(exit code \d+\)[\s\S]*`,
