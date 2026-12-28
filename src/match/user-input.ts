@@ -1,3 +1,5 @@
+import { stripNotice } from './notices.js';
+
 /**
  * Orca 的機器訊息標頭 `[Xxx…]`：`]` 在行尾，`[Image #1] 是這個嗎` 這種後面接著字的不算。
  * 標頭內的 `]` 只容許後接 `]`、`}`、`,`、`"`（JSON 結構裡的樣子），否則 `[A] 文字 [B]` 整行會被當成標頭。
@@ -5,25 +7,9 @@
  * 可跨行（內含 `<<<…>>>` 的說明），但不跨空行，免得一路吃到使用者文字。
  * 以通用慣例辨認，不逐一列舉 Orca 的每種訊息。
  */
-const BRACKET_HEADER = String.raw`\[(?!Image #|Pasted text #)[A-Z](?:[^\]\n]|\](?=[\]},"])|\n(?!\n))*?\][ \t]*(?=\n|$)`;
-/** 「問過的問題還沒人回」提醒：指令說明裡有 `[--ask …]` 這類方括號，不符合通用標頭，以固定開頭辨認。 */
-const ASK_REMINDER = String.raw`\[Orca: if you asked your owner a question in this chat that[^\n]*\](?=[ \t]*(?:\n|$))`;
-const HEADER = String.raw`(?:${ASK_REMINDER}|${BRACKET_HEADER})`;
-/**
- * item 進行中但沒人做的提醒：Orca 會把下一則訊息直接接在 `]` 後面，不符合標頭的行尾條件，
- * 以固定開頭辨認，到第一個 `]` 為止。
- */
-const ITEM_REMINDER = String.raw`\[Orca: Items? \d+(?:, \d+)* (?:is|are) In progress (?:but nothing is running|with no live worker)[^\]\n]*\]`;
+const HEADER = String.raw`\[(?!Image #|Pasted text #)[A-Z](?:[^\]\n]|\](?=[\]},"])|\n(?!\n))*?\][ \t]*(?=\n|$)`;
 /** `<<<…>>>` 包起來的資料區塊。 */
 const BLOCK = String.raw`<<<[ \t]*\n[\s\S]*?\n>>>[ \t]*(?:\n|$)`;
-
-/**
- * 記憶變更通知的 `Added:`／`Removed:` 區塊：Orca 會把後續文字直接接在收尾的 `>>>` 後面，所以不要求換行。
- * 只用在標頭之後，使用者自己打的 `Added:` 不受影響。
- */
-const DIFF_BLOCK = String.raw`(?:Added|Removed):[ \t]*\n<<<[ \t]*\n[\s\S]*?\n>>>[ \t]*\n?`;
-/** 區塊前的標籤行；後面緊接 `<<<` 的 `Added:`／`Removed:` 留給 DIFF_BLOCK，免得往後找到使用者貼的 `>>>`。 */
-const LABEL = String.raw`(?!(?:Added|Removed):[ \t]*\n<<<)[A-Z][A-Za-z ]*:[^\n]*\n`;
 
 /**
  * 開頭的機器訊息區塊，依序嘗試（先列的優先）：
@@ -46,10 +32,9 @@ const MACHINE_BLOCK = new RegExp(
       String.raw`<(system-reminder|agent-message|task-notification)\b[^>]*>[\s\S]*?<\/\1>`,
       String.raw`─{4} From: [^\n]*\n[\s\S]*\n─{20,}[ \t]*(?:\n|$)`,
       String.raw`\[Orca: you are in your first run[^\n]*\]\s*## First run\n(?:- [^\n]*(?:\n|$))+`,
-      String.raw`${HEADER}\n(?:(?:${LABEL})*\s*(?:${DIFF_BLOCK}|${BLOCK}))+`,
+      String.raw`${HEADER}\n(?:(?:[A-Z][A-Za-z ]*:[^\n]*\n)*\s*${BLOCK})+`,
       String.raw`${HEADER}\n(?:${BLOCK}|(?!<<<)[^\n]*\n)*?(?=${HEADER}|─{4} From: )`,
       String.raw`${HEADER}(?:\n|$)`,
-      ITEM_REMINDER,
       String.raw`Look around: find what is waiting on your owner[\s\S]*`,
       String.raw`(?:Orca restarted\. Resume the original unfinished user task|Orca: you were just created\.|Card \S+ answered:|Google setup started by your owner)[^\n]*(?:\n|$)`,
       String.raw`Claude \w+(?::\w+)? hook failed \(exit code \d+\)[\s\S]*`,
@@ -104,6 +89,11 @@ export function matchText(prompt: string): string | null {
   let rest = prompt;
   let dispatched = false;
   for (;;) {
+    const afterNotice = stripNotice(rest);
+    if (afterNotice !== null) {
+      rest = afterNotice;
+      continue;
+    }
     const machine = MACHINE_BLOCK.exec(rest);
     const dispatch = machine ? null : DISPATCH.exec(rest);
     const m = machine ?? dispatch;
